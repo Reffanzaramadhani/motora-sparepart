@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lively-brook-c18b",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-11-26",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "motora-db",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}

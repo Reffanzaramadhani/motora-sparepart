@@ -1,0 +1,17 @@
+{
+  "name": "motora-inventaris",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "node scripts/local.mjs",
+    "start": "node scripts/local.mjs",
+    "build": "node scripts/build.mjs",
+    "cf:dev": "npx wrangler@latest dev",
+    "d1:create": "npx wrangler@latest d1 create motora-db --update-config",
+    "d1:migrate:local": "npx wrangler@latest d1 migrations apply motora-db --local",
+    "d1:migrate:remote": "npx wrangler@latest d1 migrations apply motora-db --remote",
+    "deploy": "npm run build && npx wrangler@latest deploy"
+  }
+}

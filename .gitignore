@@ -1,0 +1,9 @@
+dist/
+.data/
+.sites-runtime/
+.wrangler/
+.dev.vars
+.dev.vars.*
+output/
+outputs/
+node_modules/
