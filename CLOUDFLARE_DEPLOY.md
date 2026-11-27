@@ -4,29 +4,47 @@ Paket ini harus di-deploy sebagai **Worker berbasis JavaScript**, bukan melalui 
 
 ## Windows (PowerShell)
 
-1. Ekstrak ZIP ini.
-2. Buka folder `motora-sparepart` hasil ekstrak. Pastikan di folder itu terlihat `package.json` dan `wrangler.jsonc`.
-3. Klik kanan area kosong folder sambil menekan Shift, lalu pilih **Open in Terminal** (atau buka PowerShell dan `cd` ke folder tersebut).
-4. Jalankan: `npm install`
-5. Login: `npx wrangler@latest login`
-6. Buat database D1: `npm run d1:create`
-7. Terapkan tabel produksi: `npm run d1:migrate:remote`
-8. Deploy backend + frontend: `npm run deploy`
+1. Buka folder project (yang berisi `package.json` dan `wrangler.jsonc`).
+2. Pasang dependensi: `npm install`
+3. Login Wrangler (sekali saja): `npx wrangler@latest login`
+4. Pastikan `database_id` di `wrangler.jsonc` sudah berupa UUID milik database `motora-db` kamu (diisi otomatis oleh `npm run d1:create` bila belum pernah dibuat). **Jangan mengganti nilai UUID yang sudah ada.**
+5. Terapkan migrasi ke database produksi (menambah tabel `categories` dan `product_images`, tidak menghapus data lama): `npm run d1:migrate:remote`
+6. Build dan deploy: `npm run deploy`
 
-Nama Worker pada konfigurasi ini disetel ke `lively-brook-c18b` agar deployment Wrangler memperbarui Worker yang sudah dibuat, bukan membuat nama baru. Jika nama Worker di akun kamu berbeda, ubah properti `name` di `wrangler.jsonc` sebelum deploy.
+Nama Worker pada konfigurasi adalah `motora` agar `npm run deploy` memperbarui Worker production di `https://motora.reffanzaramadhani344.workers.dev/`. Jika nama Worker di akun kamu berbeda, ubah properti `name` di `wrangler.jsonc` sebelum deploy.
 
 ## Penting: jangan upload ZIP melalui tombol upload Static Assets
 
-Dashboard upload static assets hanya menerbitkan file statis. Itu menghasilkan Worker tanpa runtime backend dan menyebabkan pesan bahwa bindings tidak dapat ditambahkan. Gunakan perintah `npm run deploy` dari terminal seperti langkah di atas.
+Dashboard upload static assets hanya menerbitkan file statis. Gunakan perintah `npm run deploy` dari terminal seperti langkah di atas.
 
-## Setelah database dibuat
+## Fitur baru pada versi ini
 
-Perintah `npm run d1:create` seharusnya mengisi `database_id` di `wrangler.jsonc`. Periksa bahwa nilainya sudah berupa UUID dan bukan `REPLACE_WITH_DATABASE_ID`. Binding yang dipakai aplikasi adalah `DB`.
+- **Storefront premium** — hero animasi, strip statistik dinamis, kartu kategori & produk dari database, skeleton loading, galeri foto di detail produk, indikator stok, animasi reveal mengikuti `prefers-reduced-motion`.
+- **Hapus produk dengan aman** — produk dengan riwayat transaksi otomatis **diarsipkan** (soft delete, bisa diaktifkan kembali); produk tanpa riwayat dihapus permanen beserta fotonya. Konfirmasi selalu ditampilkan dengan nama produk.
+- **Kategori dinamis** — CRUD kategori di dashboard (halaman Kategori / tombol "Kelola kategori"). Mengganti nama kategori ikut menyelaraskan produk. Menghapus kategori yang masih dipakai wajib memilih kategori tujuan; produk dipindahkan otomatis. Kategori baru langsung muncul di form produk, filter, dan storefront.
+- **Multi-foto per produk** — galeri foto per produk: pilih dari katalog media atau unggah berkas; tetapkan foto utama; hapus foto tertentu. Foto utama tampil di katalog, seluruh galeri tampil di detail produk.
+- **Autentikasi admin opsional** — set secret `ADMIN_TOKEN` maka seluruh endpoint tulis menuntut header `X-Admin-Token` (atau `Authorization: Bearer`). Dashboard admin meminta token saat dibutuhkan dan menyimpannya di sessionStorage. Tanpa secret, perilaku tetap seperti sebelumnya (mode terbuka).
+  - PowerShell: `npx wrangler@latest secret put ADMIN_TOKEN` lalu masukkan token rahasia.
+  - Lokal: `ADMIN_TOKEN=rahasia npm run dev`.
+
+## Penyimpanan gambar (opsional, Cloudflare R2)
+
+Foto yang diunggah tersimpan di bucket R2 dengan binding `MEDIA_BUCKET`. Tanpa binding ini, admin tetap bisa memakai gambar dari katalog media statis (`/media/*`); hanya tombol unggah yang nonaktif. Untuk mengaktifkan:
+
+1. `npx wrangler@latest r2 bucket create motora-media`
+2. Buka `wrangler.jsonc`, hapus komentar pada blok `r2_buckets` di bagian bawah berkas.
+3. `npm run deploy`
+
+Batasan unggah: WebP/PNG/JPG maksimal 2 MB per berkas, maksimal 8 foto per produk. Tipe berkas diverifikasi dari isi berkas (magic bytes), bukan hanya nama/MIME. Pengembangan lokal menyediakan bucket tiruan di `.data/media` sehingga alur unggah bisa diuji tanpa akun R2.
+
+## Migrasi database
+
+`drizzle/0001_categories_images.sql` menambah tabel `categories` dan `product_images` (dengan index), lalu mengisi kategori dan foto utama dari data produk yang sudah ada. Migration lama tidak diubah; tidak ada reset atau penghapusan data. Jalankan pada database lokal (otomatis saat `npm run dev` pertama kali setelah update) dan produksi (`npm run d1:migrate:remote`) sebelum deploy.
 
 ## Verifikasi
 
-Setelah `npm run deploy` selesai, buka URL `workers.dev` yang ditampilkan Wrangler. Endpoint `/api/state` harus mengembalikan JSON; bila D1 belum dimigrasikan atau binding belum benar, endpoint akan mengembalikan error.
+Setelah deploy, buka URL `workers.dev` yang ditampilkan Wrangler. Endpoint `/api/state` harus mengembalikan JSON berisi `parts`, `categories`, dan `images`; halaman utama adalah storefront pelanggan, dashboard admin di `/index.html` (alias `/admin`).
 
 ## Keamanan
 
-Dashboard operasional dan endpoint tulis belum memiliki autentikasi aplikasi. Sebelum memakai data toko sungguhan, batasi akses dashboard dan endpoint perubahan data dengan Cloudflare Access. Data contoh akan di-seed otomatis pada akses awal ke `/api/state` jika database belum berisi seed demo.
+Tanpa `ADMIN_TOKEN`, endpoint tulis tetap terbuka — batasi akses dashboard dengan Cloudflare Access, atau set secret `ADMIN_TOKEN` untuk mengaktifkan autentikasi token bawaan. Data contoh akan di-seed otomatis pada akses awal ke `/api/state` jika database belum berisi seed demo.

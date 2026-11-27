@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Katalog informasi sparepart motor Motora.">
+  <meta name="description" content="Katalog sparepart motor Motora: telusuri komponen berdasarkan kategori, kecocokan tipe motor, harga, dan foto produk.">
   <title>Motora Parts — Katalog Sparepart Motor</title>
   <link rel="icon" href="/motora.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/storefront.css">
+  <script>document.documentElement.classList.add('js');</script>
   <script src="/storefront.js" defer></script>
 </head>
 <body>
@@ -45,21 +46,29 @@
 
     <section class="sf-hero" id="beranda" aria-labelledby="hero-title">
       <div class="sf-hero-copy">
-        <p class="sf-kicker">Motora Parts</p>
-        <h1 id="hero-title">Sparepart yang tepat.<br>Untuk motor kamu.</h1>
-        <p class="sf-hero-intro">Telusuri komponen berdasarkan kategori dan kecocokannya untuk menemukan informasi sparepart motor dengan lebih mudah.</p>
-        <div class="sf-hero-links">
+        <p class="sf-kicker sf-reveal">Motora Parts</p>
+        <h1 id="hero-title" class="sf-reveal" style="--reveal-delay:90ms">Sparepart yang tepat.<br>Untuk motor kamu.</h1>
+        <p class="sf-hero-intro sf-reveal" style="--reveal-delay:180ms">Telusuri komponen berdasarkan kategori dan kecocokannya untuk menemukan informasi sparepart motor dengan lebih mudah.</p>
+        <div class="sf-hero-links sf-reveal" style="--reveal-delay:270ms">
           <a href="#katalog">Jelajahi sparepart <span aria-hidden="true">›</span></a>
           <a href="#cocok">Cek tipe motor <span aria-hidden="true">›</span></a>
         </div>
       </div>
-      <div class="sf-hero-product" aria-label="Ilustrasi piston motor">
+      <div class="sf-hero-product sf-reveal" style="--reveal-delay:340ms" aria-label="Ilustrasi piston motor">
         <img src="/media/piston.webp" alt="Ilustrasi piston sparepart motor" fetchpriority="high">
         <div class="sf-product-callout">
           <span>Katalog komponen</span>
           <strong>Untuk matic, bebek, dan sport</strong>
           <a href="#kategori">Mulai memilih</a>
         </div>
+      </div>
+    </section>
+
+    <section class="sf-stats" aria-label="Ringkasan katalog">
+      <div class="sf-shell sf-stats-row sf-reveal" id="stats-row">
+        <div class="sf-stat"><strong>—</strong><span>Memuat katalog…</span></div>
+        <div class="sf-stat"><strong>—</strong><span>Memuat katalog…</span></div>
+        <div class="sf-stat"><strong>—</strong><span>Memuat katalog…</span></div>
       </div>
     </section>
 
@@ -72,7 +81,7 @@
 
     <section class="sf-highlights" id="kategori" aria-labelledby="category-title">
       <div class="sf-shell">
-        <div class="sf-section-heading">
+        <div class="sf-section-heading sf-reveal">
           <div>
             <p class="sf-kicker">Mulai dari kebutuhanmu</p>
             <h2 id="category-title">Pilih kategori<br>sparepart.</h2>
@@ -86,12 +95,12 @@
     </section>
 
     <section class="sf-catalog-section sf-shell" id="katalog" aria-labelledby="catalog-title">
-      <div class="sf-section-heading sf-section-heading-catalog">
+      <div class="sf-section-heading sf-section-heading-catalog sf-reveal">
         <div>
           <p class="sf-kicker">Katalog pilihan</p>
           <h2 id="catalog-title">Kenali komponennya.</h2>
         </div>
-        <p class="sf-section-copy">Pilih sebuah sparepart untuk melihat kode, kategori, harga contoh, dan tipe motor yang tercantum dalam katalog.</p>
+        <p class="sf-section-copy">Pilih sebuah sparepart untuk melihat kode, kategori, harga, foto, dan tipe motor yang tercantum dalam katalog.</p>
       </div>
 
       <div class="sf-catalog-tools" role="search">
@@ -109,12 +118,12 @@
 
     <section class="sf-compatibility" id="cocok" aria-labelledby="compatibility-title">
       <div class="sf-shell sf-compatibility-inner">
-        <div class="sf-compatibility-copy">
+        <div class="sf-compatibility-copy sf-reveal">
           <p class="sf-kicker">Cari lebih terarah</p>
           <h2 id="compatibility-title">Cocokkan dengan<br>tipe motor.</h2>
           <p>Pilih tipe motor yang tersedia dalam katalog. Hasilnya menampilkan sparepart yang memiliki catatan kecocokan yang sama.</p>
         </div>
-        <form class="sf-compatibility-form" id="compatibility-form">
+        <form class="sf-compatibility-form sf-reveal" style="--reveal-delay:120ms" id="compatibility-form">
           <label for="motor-select">Tipe motor pada katalog</label>
           <select id="motor-select" name="motor">
             <option value="">Pilih tipe motor</option>
@@ -126,13 +135,13 @@
     </section>
 
     <section class="sf-editorial sf-shell" aria-labelledby="editorial-title">
-      <div class="sf-editorial-copy">
+      <div class="sf-editorial-copy sf-reveal">
         <p class="sf-kicker">Informasi sebelum memilih</p>
         <h2 id="editorial-title">Satu komponen kecil bisa memberi perbedaan besar.</h2>
         <p>Gunakan nama, kode sparepart, dan catatan kecocokan sebagai titik awal. Sebelum membeli, cocokkan kembali dengan tahun, varian, dan kondisi motor kamu di toko atau bengkel.</p>
         <a href="#katalog" class="sf-text-link">Lihat informasi komponen <span aria-hidden="true">›</span></a>
       </div>
-      <figure class="sf-editorial-media">
+      <figure class="sf-editorial-media sf-reveal" style="--reveal-delay:120ms">
         <img src="/media/filter-udara.webp" alt="Ilustrasi filter udara sparepart motor" loading="lazy">
         <figcaption>Gambar ilustrasi sparepart.</figcaption>
       </figure>

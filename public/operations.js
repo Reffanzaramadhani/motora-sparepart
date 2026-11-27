@@ -11,14 +11,58 @@
   const indonesiaDate = date => new Intl.DateTimeFormat('id-ID', {day:'numeric', month:'short', year:'numeric', timeZone:'Asia/Jakarta'}).format(new Date(date.slice(0,10) + 'T12:00:00+07:00'));
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Jakarta'}).format(new Date());
   const typeLabel = type => type === 'in' ? 'Barang masuk' : 'Penjualan';
-  const stockLabel = part => part.stock === 0 ? 'Habis' : part.stock <= part.minStock ? 'Menipis' : 'Tersedia';
+  const stockLabel = part => part.active === false ? 'Diarsipkan' : part.stock === 0 ? 'Habis' : part.stock <= part.minStock ? 'Menipis' : 'Tersedia';
   const button = (label, action, primary = false) => '<button type="button" class="op-button' + (primary ? ' op-primary' : '') + '" data-op="' + action + '">' + escape(label) + '</button>';
   const field = (label, content, full = false) => '<label class="op-field' + (full ? ' op-full' : '') + '"><span>' + escape(label) + '</span>' + content + '</label>';
   const input = (name, value = '', extra = '') => '<input name="' + name + '" value="' + escape(value) + '" ' + extra + '>';
   const option = (value, label, selected) => '<option value="' + escape(value) + '"' + (String(selected) === String(value) ? ' selected' : '') + '>' + escape(label) + '</option>';
+  // Katalog media statis bawaan + semua URL foto yang pernah dipakai/diunggah.
+  const staticMedia = ['/media/busi.webp','/media/filter-udara.webp','/media/gear.webp','/media/kampas-rem.webp','/media/laher.webp','/media/piston.webp'];
+  const mediaChoices = () => [...new Set([...staticMedia, ...(app().state.images || []).map(image => image.url)])];
+  const imageLabel = path => decodeURIComponent(path.split('/').pop()).replace(/\.[a-z0-9]+$/i,'').replaceAll('-',' ');
+
+  /* ---------- Token admin (opsional, disetel lewat secret ADMIN_TOKEN) ---------- */
+  const token = {
+    get: () => sessionStorage.getItem('motora-admin-token') || '',
+    set: value => { if (value) sessionStorage.setItem('motora-admin-token', value); else sessionStorage.removeItem('motora-admin-token'); }
+  };
+  async function askToken() {
+    return new Promise((resolve, reject) => {
+      const el = dialog('Autentikasi admin', formMarkup(
+        '<p class="op-hint">Server meminta token admin untuk mengubah data. Token hanya disimpan pada sesi browser ini dan tidak pernah dikirim ke tempat lain.</p>' +
+        field('Token admin', '<input name="token" type="password" required autocomplete="off" placeholder="Token admin">'),
+        'Masuk'
+      ));
+      const form = el.querySelector('form');
+      form.querySelector('[data-op=cancel]').onclick = () => { el.close(); reject(new Error('Autentikasi dibatalkan.')); };
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        token.set(String(new FormData(form).get('token') || '').trim());
+        el.close();
+        resolve(true);
+      });
+    });
+  }
+  async function api(url, options = {}, attempt = 0) {
+    const headers = { ...(options.headers || {}) };
+    if (token.get()) headers['X-Admin-Token'] = token.get();
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401 && attempt < 3) {
+      token.set('');
+      await askToken();
+      return api(url, options, attempt + 1);
+    }
+    return res;
+  }
+  async function failMessage(res) {
+    let message = 'Gagal memproses data.';
+    try { message = (await res.json()).error || message; } catch {}
+    return new Error(message);
+  }
+
   let currentDialog;
-  function dialog(title, markup) {
-    if (currentDialog?.open) currentDialog.close();
+  function dialog(title, markup, opts = {}) {
+    if (!opts.stack && currentDialog?.open) currentDialog.close();
     const element = document.createElement('dialog');
     element.className = 'op-dialog';
     element.setAttribute('aria-labelledby', 'op-dialog-title');
@@ -36,7 +80,7 @@
   function formMarkup(body, submit) {
     return '<form class="op-form">' + body + '<p class="op-error" role="alert"></p><div class="op-actions">' + button('Batal','cancel') + '<button type="submit" class="op-button op-primary">' + escape(submit) + '</button></div></form>';
   }
-  function bindSave(element, request, message) {
+  function bindSave(element, request, message, after) {
     const form = element.querySelector('form');
     const error = form.querySelector('.op-error');
     const submit = form.querySelector('[type=submit]');
@@ -48,8 +92,8 @@
       error.textContent = '';
       try {
         const {url, method, payload} = request(new FormData(form));
-        const res = await fetch(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-        if (!res.ok) throw new Error((await res.json()).error || 'Gagal menyimpan data.');
+        const res = await api(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload ?? {})});
+        if (!res.ok) throw await failMessage(res);
       } catch (failure) {
         error.textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
         submit.disabled = false;
@@ -62,45 +106,301 @@
       } catch {
         app().toast('Data tersimpan. Muat ulang halaman untuk melihat pembaruan.');
       }
+      if (after) after();
     });
   }
+
+  /* ---------- Manajer foto (multi-image) ---------- */
+  const imagesOf = partId => (app().state.images || [])
+    .filter(image => String(image.partId) === String(partId))
+    .sort((a,b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder);
+
+  function photoManager(container, partId, onChange) {
+    async function act(promise, successMessage) {
+      const error = container.querySelector('.op-error');
+      try {
+        const res = await promise;
+        if (!res.ok) throw await failMessage(res);
+        await app().refresh();
+        if (successMessage) app().toast(successMessage);
+        render();
+        if (onChange) onChange();
+      } catch (failure) {
+        if (error) error.textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
+      }
+    }
+    function render() {
+      const list = imagesOf(partId);
+      const choices = mediaChoices().filter(url => !list.some(image => image.url === url));
+      const canUpload = Boolean(app().uploadAvailable);
+      container.innerHTML =
+        '<div class="op-photo-grid">' + (list.length ? list.map(image =>
+          '<figure class="op-photo-item' + (image.isPrimary ? ' is-primary' : '') + '">' +
+          '<img src="' + escape(image.url) + '" alt="Foto sparepart">' +
+          (image.isPrimary ? '<span class="op-photo-tag">Utama</span>' : '<button type="button" class="op-link" data-primary="' + escape(image.id) + '">Jadikan utama</button>') +
+          '<button type="button" class="op-photo-remove" data-remove="' + escape(image.id) + '" aria-label="Hapus foto ini">×</button>' +
+          '</figure>').join('') : '<p class="op-hint">Belum ada foto. Foto pertama otomatis menjadi foto utama yang tampil di katalog.</p>') + '</div>' +
+        '<div class="op-photo-add">' +
+        '<select data-media aria-label="Tambah foto dari katalog media"><option value="">Pilih dari katalog media…</option>' + choices.map(url => option(url, imageLabel(url))).join('') + '</select>' +
+        '<button type="button" class="op-button" data-add>Tambah foto</button>' +
+        '<input type="file" accept="image/webp,image/png,image/jpeg" data-file hidden>' +
+        '<button type="button" class="op-button" data-upload' + (canUpload ? '' : ' disabled title="Unggah berkas butuh bucket R2 dengan binding MEDIA_BUCKET"') + '>Unggah berkas…</button>' +
+        '</div><p class="op-error" role="alert"></p>';
+
+      container.querySelector('[data-add]').onclick = () => {
+        const url = container.querySelector('[data-media]').value;
+        if (!url) { container.querySelector('.op-error').textContent = 'Pilih gambar dari katalog media terlebih dahulu.'; return; }
+        act(api('/api/images', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({partId, url})}), 'Foto ditambahkan.');
+      };
+      container.querySelector('[data-upload]').onclick = () => container.querySelector('[data-file]').click();
+      container.querySelector('[data-file]').onchange = async event => {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) { container.querySelector('.op-error').textContent = 'Ukuran gambar maksimal 2 MB.'; return; }
+        const form = new FormData();
+        form.append('file', file);
+        const uploading = container.querySelector('[data-upload]');
+        uploading.disabled = true;
+        try {
+          const res = await api('/api/uploads', {method:'POST', body:form});
+          if (!res.ok) throw await failMessage(res);
+          const data = await res.json();
+          await act(api('/api/images', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({partId, url:data.url})}), 'Foto berhasil diunggah.');
+        } catch (failure) {
+          container.querySelector('.op-error').textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
+          uploading.disabled = !app().uploadAvailable;
+        }
+      };
+      for (const trigger of container.querySelectorAll('[data-primary]')) {
+        trigger.onclick = () => act(api('/api/images/' + encodeURIComponent(trigger.dataset.primary), {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({isPrimary:true})}), 'Foto utama diperbarui.');
+      }
+      for (const trigger of container.querySelectorAll('[data-remove]')) {
+        trigger.onclick = () => act(api('/api/images/' + encodeURIComponent(trigger.dataset.remove), {method:'DELETE'}), 'Foto dihapus.');
+      }
+    }
+    render();
+    return {render};
+  }
+
+  function openPhotos(id) {
+    const part = findPart(id);
+    if (!part) return app().toast('Sparepart tidak ditemukan.');
+    const el = dialog('Foto: ' + part.name, '<div class="op-content" data-photo-standalone></div>', {stack:true});
+    photoManager(el.querySelector('[data-photo-standalone]'), id);
+  }
+
+  /* ---------- Form sparepart ---------- */
   function openPart(id) {
     const original = id == null ? null : findPart(id);
     if (id != null && !original) return app().toast('Sparepart tidak ditemukan.');
     const p = original || {};
     const categories = [...new Set([...(app().categories || []).filter(c => c !== 'Semua'), ...(p.category ? [p.category] : [])])];
-    const images = [...new Set(parts().map(part => part.image).filter(Boolean))];
-    const imageLabel = path => path.split('/').pop().replace(/\.[a-z0-9]+$/i,'').replaceAll('-',' ');
     const body = '<div class="op-fields">' +
       field('Nama sparepart', input('name',p.name,'required maxlength="120" placeholder="Contoh: Busi standar"'),true) +
       field('Kode sparepart',input('code',p.code,'required maxlength="40" placeholder="Contoh: BUS-001"')) +
-      field('Kategori','<select name="category" required><option value="">Pilih kategori</option>' + categories.map(c => option(c,c,p.category)).join('') + '</select>') +
+      field('Kategori','<select name="category" required><option value="">Pilih kategori</option>' + categories.map(c => option(c,c,p.category)).join('') + '</select>' +
+        (app().categories?.length ? '<button type="button" class="op-link" data-op="manage-categories">Kelola kategori</button>' : '')) +
       field('Merek',input('brand',p.brand,'maxlength="80" placeholder="Merek sparepart"')) +
       field('Tipe motor',input('compatibility',p.compatibility,'maxlength="200" placeholder="Contoh: BeAT, Scoopy"')) +
       field('Harga jual (Rp)',input('price',p.price ?? '', 'required type="number" min="0" step="1"')) +
       field('Stok minimum',input('minStock',p.minStock ?? 3,'required type="number" min="0" step="1"')) +
       (original ? '' : field('Stok awal',input('stock',0,'required type="number" min="0" step="1"'))) +
-      field('Ilustrasi katalog','<select name="image"><option value="">Tanpa gambar</option>' + images.map(path=>option(path,imageLabel(path),p.image)).join('') + '</select>') + '</div>';
+      (original
+        ? '<div class="op-full op-photo-section"><span class="op-photo-label">Foto produk</span><div data-photo-manager></div></div>'
+        : field('Ilustrasi katalog (foto utama)','<select name="image"><option value="">Tanpa gambar</option>' + mediaChoices().map(path=>option(path,imageLabel(path),p.image)).join('') + '</select>')) + '</div>' +
+      (original ? '' : '<p class="op-hint">Foto tambahan dapat dikelola setelah sparepart tersimpan: buka detail sparepart lalu pilih “Foto”.</p>');
     const el = dialog(original ? 'Edit sparepart' : 'Tambah sparepart', formMarkup(body,'Simpan sparepart'));
+    if (original) photoManager(el.querySelector('[data-photo-manager]'), original.id);
+    el.querySelector('[data-op=manage-categories]')?.addEventListener('click', () => openCategories());
     bindSave(el, values => {
       const payload = Object.fromEntries(values.entries());
       for (const name of ['name','code','brand','compatibility']) payload[name] = payload[name].trim();
       for (const name of ['price','minStock','stock']) if (name in payload) payload[name] = Number(payload[name]);
+      if (!payload.image) delete payload.image;
       return {url:original ? '/api/parts/' + encodeURIComponent(id) : '/api/parts', method:original ? 'PATCH' : 'POST', payload};
     }, 'Data sparepart tersimpan.');
   }
+
   function openDetail(id) {
     const part = findPart(id);
     if (!part) return app().toast('Sparepart tidak ditemukan.');
+    const archived = part.active === false;
     const rows = [['Kode',part.code],['Kategori',part.category],['Merek',part.brand],['Tipe motor',part.compatibility],['Harga jual',rupiah(part.price)],['Stok tersedia',number(part.stock) + ' unit'],['Stok minimum',number(part.minStock) + ' unit']];
-    const visual = part.image ? '<img class="op-detail-image" alt="Ilustrasi ' + escape(part.name) + '" src="' + escape(part.image) + '">' : '';
-    const el = dialog(part.name,'<div class="op-content">' + visual + '<p class="op-stock">' + stockLabel(part) + '</p><dl class="op-definition">' + rows.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + escape(v || '—') + '</dd></div>').join('') + '</dl><div class="op-actions">' + button('Edit','edit') + button('Barang masuk','in') + (part.stock > 0 ? button('Catat penjualan','sale',true) : '') + '</div></div>');
+    const gallery = imagesOf(id);
+    const visual = gallery.length
+      ? '<div class="op-photo-strip">' + gallery.slice(0,4).map((image,index) => '<img class="op-detail-image' + (index === 0 ? ' is-primary' : '') + '" alt="Foto ' + escape(part.name) + '" src="' + escape(image.url) + '">').join('') + '</div>'
+      : '';
+    const actions = button('Edit','edit') + button('Foto','photos') + button('Barang masuk','in') +
+      (!archived && part.stock > 0 ? button('Catat penjualan','sale',true) : '') +
+      (archived ? button('Aktifkan kembali','restore') : '') +
+      button(archived ? 'Hapus' : 'Hapus','delete');
+    const el = dialog(part.name,'<div class="op-content">' + visual + '<p class="op-stock">' + stockLabel(part) + '</p><dl class="op-definition">' + rows.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + escape(v || '—') + '</dd></div>').join('') + '</dl><div class="op-actions">' + actions + '</div></div>');
     el.querySelector('[data-op=edit]').onclick = () => openPart(id);
+    el.querySelector('[data-op=photos]').onclick = () => openPhotos(id);
+    el.querySelector('[data-op=restore]')?.addEventListener('click', async event => {
+      const trigger = event.currentTarget;
+      trigger.disabled = true;
+      try {
+        const res = await api('/api/parts/' + encodeURIComponent(id) + '/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+        if (!res.ok) throw await failMessage(res);
+        el.close();
+        await app().refresh();
+        app().toast(part.name + ' diaktifkan kembali di katalog.');
+      } catch (failure) {
+        app().toast(failure.message);
+        trigger.disabled = false;
+      }
+    });
+    el.querySelector('[data-op=delete]').onclick = () => openDeletePart(part);
     for (const type of ['in','sale']) el.querySelector('[data-op=' + type + ']')?.addEventListener('click', () => openMovement(type,id));
   }
+
+  /* ---------- Hapus sparepart (dengan konfirmasi + arsip otomatis) ---------- */
+  function openDeletePart(part) {
+    const hasHistory = movements().some(tx => (tx.items || []).some(item => String(item.partId) === String(part.id)));
+    const note = hasHistory
+      ? 'Sparepart ini memiliki riwayat transaksi. Untuk menjaga riwayat, sparepart akan diarsipkan: hilang dari katalog publik dan tidak bisa dijual, tetapi datanya tetap tersimpan dan bisa diaktifkan kembali.'
+      : 'Sparepart ini belum memiliki riwayat transaksi dan akan dihapus permanen beserta seluruh fotonya. Tindakan ini tidak dapat dibatalkan.';
+    const el = dialog('Hapus sparepart?',
+      '<div class="op-content"><p class="op-delete-name">' + escape(part.name) + '</p>' +
+      '<p class="op-hint">' + escape(part.code) + ' · ' + escape(part.category) + '</p>' +
+      '<p class="op-warning">' + note + '</p>' +
+      '<p class="op-error" role="alert"></p>' +
+      '<div class="op-actions">' + button('Batal','cancel') +
+      '<button type="button" class="op-button op-danger" data-op="confirm">' + (hasHistory ? 'Arsipkan sparepart' : 'Hapus permanen') + '</button></div></div>');
+    el.querySelector('[data-op=cancel]').onclick = () => el.close();
+    el.querySelector('[data-op=confirm]').onclick = async event => {
+      const trigger = event.currentTarget;
+      const error = el.querySelector('.op-error');
+      trigger.disabled = true;
+      error.textContent = '';
+      try {
+        const res = await api('/api/parts/' + encodeURIComponent(part.id), {method:'DELETE'});
+        if (!res.ok) throw await failMessage(res);
+        const data = await res.json();
+        el.close();
+        try { await app().refresh(); } catch {}
+        app().toast(data.mode === 'archived'
+          ? part.name + ' diarsipkan. Riwayat transaksi tetap tersimpan.'
+          : part.name + ' dihapus permanen.');
+      } catch (failure) {
+        error.textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
+        trigger.disabled = false;
+      }
+    };
+  }
+
+  /* ---------- Manajer kategori ---------- */
+  const categoryCounts = () => {
+    const counts = new Map();
+    for (const part of parts()) counts.set(part.category, (counts.get(part.category) || 0) + 1);
+    return counts;
+  };
+  function openCategories() {
+    const el = dialog('Kelola kategori', '<div class="op-content" data-cat-body></div>');
+    const body = el.querySelector('[data-cat-body]');
+    function render() {
+      const categories = app().state.categories || [];
+      const counts = categoryCounts();
+      body.innerHTML = (categories.length
+        ? '<div class="op-cat-list">' + categories.map(category =>
+          '<div class="op-cat-row">' +
+          '<div class="op-cat-info"><strong>' + escape(category.name) + '</strong>' +
+          '<span class="op-cat-meta">' + (counts.get(category.name) || 0) + ' sparepart' + (category.description ? ' · ' + escape(category.description) : '') + '</span></div>' +
+          '<div class="op-actions"><button type="button" class="op-button" data-edit="' + escape(category.id) + '">Edit</button>' +
+          '<button type="button" class="op-button" data-del="' + escape(category.id) + '">Hapus</button></div>' +
+          '</div>').join('') + '</div>'
+        : '<p class="op-hint">Belum ada kategori. Tambahkan kategori pertama di bawah.</p>') +
+        '<div class="op-subhead"><h2>Tambah kategori</h2></div>' +
+        '<form class="op-cat-add"><div class="op-fields">' +
+        field('Nama kategori', input('name','','required maxlength="60" placeholder="Contoh: Kelistrikan"')) +
+        field('Deskripsi (opsional)', input('description','','maxlength="200" placeholder="Contoh: komponen listrik dan kabel"')) +
+        '</div><p class="op-error" role="alert"></p>' +
+        '<div class="op-actions"><button type="submit" class="op-button op-primary">Tambah kategori</button></div></form>';
+      for (const trigger of body.querySelectorAll('[data-edit]')) {
+        trigger.onclick = () => openCategoryForm(categories.find(c => c.id === trigger.dataset.edit), render);
+      }
+      for (const trigger of body.querySelectorAll('[data-del]')) {
+        trigger.onclick = () => openCategoryDelete(categories.find(c => c.id === trigger.dataset.del), render);
+      }
+      const form = body.querySelector('.op-cat-add');
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const error = form.querySelector('.op-error');
+        const submit = form.querySelector('[type=submit]');
+        submit.disabled = true;
+        error.textContent = '';
+        try {
+          const data = new FormData(form);
+          const res = await api('/api/categories', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:String(data.get('name')||'').trim(), description:String(data.get('description')||'').trim()})});
+          if (!res.ok) throw await failMessage(res);
+          await app().refresh();
+          app().toast('Kategori ditambahkan.');
+          render();
+        } catch (failure) {
+          error.textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
+        }
+        submit.disabled = false;
+      };
+    }
+    render();
+  }
+  function openCategoryForm(category, refreshParent) {
+    const body = '<div class="op-fields">' +
+      field('Nama kategori', input('name',category?.name ?? '','required maxlength="60" placeholder="Contoh: Kelistrikan"'),true) +
+      field('Deskripsi (opsional)', input('description',category?.description ?? '','maxlength="200" placeholder="Contoh: komponen listrik dan kabel"'),true) +
+      '</div>';
+    const el = dialog(category ? 'Edit kategori' : 'Tambah kategori', formMarkup(body,'Simpan kategori'), {stack:true});
+    bindSave(el, values => ({
+      url: category ? '/api/categories/' + encodeURIComponent(category.id) : '/api/categories',
+      method: category ? 'PATCH' : 'POST',
+      payload: {name:String(values.get('name')||'').trim(), description:String(values.get('description')||'').trim()}
+    }), 'Kategori tersimpan.', refreshParent);
+  }
+  function openCategoryDelete(category, refreshParent) {
+    if (!category) return;
+    const others = (app().state.categories || []).filter(c => c.id !== category.id);
+    const used = categoryCounts().get(category.name) || 0;
+    const needsMove = used > 0;
+    if (needsMove && !others.length) {
+      app().toast('Kategori ' + category.name + ' masih dipakai ' + used + ' sparepart dan tidak ada kategori lain sebagai tujuan.');
+      return;
+    }
+    const el = dialog('Hapus kategori ' + category.name + '?',
+      '<form class="op-form">' +
+      '<p class="op-warning">' + (needsMove
+        ? 'Kategori ini masih dipakai ' + used + ' sparepart. Pilih kategori tujuan: seluruh sparepart akan dipindahkan ke sana sebelum kategori dihapus.'
+        : 'Kategori ini tidak dipakai sparepart mana pun dan akan dihapus.') + '</p>' +
+      (needsMove ? field('Pindahkan ' + used + ' sparepart ke', '<select name="moveTo" required>' + others.map(o => option(o.id,o.name)).join('') + '</select>') : '') +
+      '<p class="op-error" role="alert"></p>' +
+      '<div class="op-actions">' + button('Batal','cancel') + '<button type="button" class="op-button op-danger" data-op="confirm">Hapus kategori</button></div></form>', {stack:true});
+    el.querySelector('[data-op=cancel]').onclick = () => el.close();
+    el.querySelector('[data-op=confirm]').onclick = async event => {
+      const trigger = event.currentTarget;
+      const error = el.querySelector('.op-error');
+      trigger.disabled = true;
+      error.textContent = '';
+      try {
+        const moveTo = el.querySelector('[name=moveTo]')?.value || '';
+        const query = moveTo ? '?moveTo=' + encodeURIComponent(moveTo) : '';
+        const res = await api('/api/categories/' + encodeURIComponent(category.id) + query, {method:'DELETE'});
+        if (!res.ok) throw await failMessage(res);
+        const data = await res.json();
+        el.close();
+        try { await app().refresh(); } catch {}
+        app().toast(data.moved > 0 ? 'Kategori dihapus. ' + data.moved + ' sparepart dipindahkan.' : 'Kategori dihapus.');
+        if (refreshParent) refreshParent();
+      } catch (failure) {
+        error.textContent = failure.message === 'Failed to fetch' ? 'Koneksi terputus. Silakan coba lagi.' : failure.message;
+        trigger.disabled = false;
+      }
+    };
+  }
+
   function openMovement(type, id) {
     const incoming = type === 'in';
-    const available = parts().filter(p => incoming || p.stock > 0);
+    const available = parts().filter(p => incoming || (p.stock > 0 && p.active !== false));
     if (!available.length) return app().toast(incoming ? 'Tambahkan sparepart terlebih dahulu.' : 'Belum ada sparepart dengan stok tersedia.');
     const candidates = available.map(p => option(p.id,p.name + ' · ' + p.code)).join('');
     const suppliers = app().state.suppliers || [];
@@ -261,5 +561,5 @@
       };
     });
   }
-  window.ops = {openPart,openDetail,openMovement,renderHistory,renderReports};
+  window.ops = {openPart,openDetail,openMovement,openPhotos,openCategories,openDeletePart,renderHistory,renderReports};
 })();

@@ -23,14 +23,38 @@ const demoMovements = [
   [0, 'in', 2, 5, 5, 78000]
 ];
 const marker = 'demo-v1';
+const demoCategories = [
+  ['cat-mesin', 'Mesin'],
+  ['cat-pengapian', 'Pengapian'],
+  ['cat-pengereman', 'Pengereman'],
+  ['cat-transmisi', 'Transmisi'],
+  ['cat-kaki-kaki', 'Kaki-kaki']
+];
 
 export async function seedDemo(db) {
   if (await db.prepare('SELECT value FROM app_meta WHERE key = ?').bind(marker).first()) return;
+  // Bila migrasi 0001 belum dijalankan, seed tetap berjalan pada skema lama.
+  const hasGallery = Boolean(await db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'product_images'"
+  ).first());
   const statements = [];
+  if (hasGallery) {
+    for (const [id,name] of demoCategories) {
+      statements.push(db.prepare(
+        'INSERT OR IGNORE INTO categories(id,name) VALUES(?,?)'
+      ).bind(id,name));
+    }
+  }
   for (const [code,name,category,compatibility,price,stock,minStock,asset] of demoParts) {
     statements.push(db.prepare(
       'INSERT OR IGNORE INTO parts(id,code,name,category,compatibility,price,stock,minStock,image) VALUES(?,?,?,?,?,?,?,?,?)'
     ).bind(code.toLowerCase(),code,name,category,compatibility,price,stock,minStock,'/media/' + asset + '.webp'));
+    // Foto utama masuk galeri; hindari duplikat bila backfill migration sudah jalan lebih dulu.
+    if (hasGallery) statements.push(db.prepare(
+      `INSERT INTO product_images(id,partId,url,source,isPrimary,sortOrder)
+       SELECT ?, ?, ?, 'static', 1, 0
+       WHERE NOT EXISTS (SELECT 1 FROM product_images WHERE partId = ? AND url = ?)`
+    ).bind('img-seed-' + code.toLowerCase(),code.toLowerCase(),'/media/' + asset + '.webp',code.toLowerCase(),'/media/' + asset + '.webp'));
   }
   demoSuppliers.forEach((name,index) => statements.push(db.prepare(
     'INSERT OR IGNORE INTO suppliers(id,name) VALUES(?,?)'

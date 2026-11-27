@@ -1,6 +1,9 @@
 import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { dispatch } from '../server/dispatch.mjs';
 import { handleApi } from '../server/api.mjs';
@@ -10,7 +13,37 @@ import { publicFiles } from './files.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const publicRoot = join(root, 'public');
 const databasePath = process.env.MOTORA_DB ? resolve(process.env.MOTORA_DB) : join(root, '.data/motora.db');
-const env = { DB: openLocalDb(databasePath, join(root, 'drizzle')) };
+
+// Adapter kecil yang meniru antarmuka R2 pada folder lokal (.data/media)
+// supaya alur unggah gambar bisa diuji tanpa akun Cloudflare.
+const mediaTypes = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+class LocalBucket {
+  constructor(dir) { this.dir = dir; mkdirSync(dir, { recursive: true }); }
+  #path(key) {
+    if (!/^[A-Za-z0-9_-]+\.(?:webp|png|jpe?g)$/i.test(key)) throw new Error('Kunci berkas tidak valid.');
+    return join(this.dir, key);
+  }
+  async put(key, value, options = {}) {
+    writeFileSync(this.#path(key), Buffer.from(value));
+    return {};
+  }
+  async get(key) {
+    if (!/^[A-Za-z0-9_-]+\.(?:webp|png|jpe?g)$/i.test(key)) return null;
+    const path = join(this.dir, key);
+    if (!existsSync(path)) return null;
+    return {
+      body: Readable.toWeb(createReadStream(path)),
+      httpMetadata: { contentType: mediaTypes[key.slice(key.lastIndexOf('.')).toLowerCase()] || 'application/octet-stream' }
+    };
+  }
+  async delete(key) { try { unlinkSync(this.#path(key)); } catch {} }
+}
+
+const env = {
+  DB: openLocalDb(databasePath, join(root, 'drizzle')),
+  ADMIN_TOKEN: process.env.ADMIN_TOKEN || '',
+  MEDIA_BUCKET: process.env.MOTORA_LOCAL_MEDIA === 'off' ? null : new LocalBucket(join(root, '.data/media'))
+};
 let files = new Map(await publicFiles(publicRoot));
 const args = process.argv.slice(2);
 function option(name, fallback) {

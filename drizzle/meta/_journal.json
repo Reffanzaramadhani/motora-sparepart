@@ -8,6 +8,13 @@
       "when": 1777118400000,
       "tag": "0000_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1769472000000,
+      "tag": "0001_categories_images",
+      "breakpoints": true
     }
   ]
 }
