@@ -11,16 +11,12 @@
       "database_name": "motora-db",
       // Jangan mengganti nilai ini: di folder produksi kamu harus sudah berupa
       // UUID database motora-db (diisi otomatis oleh `npm run d1:create`).
-      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "database_id": "986f5094-9a34-4ce2-9c15-e9b3fa016fa3",
       "migrations_dir": "drizzle"
     }
   ]
   // Opsional — unggah foto produk (fitur multi-image). Aktifkan dengan
   // membuat bucket lalu hapus komentar blok di bawah ini:
   //   npx wrangler@latest r2 bucket create motora-media
-  // "r2_buckets": [
-  //   { "binding": "MEDIA_BUCKET", "bucket_name": "motora-media" }
-  // ]
-  // Tanpa binding ini, admin tetap bisa memakai gambar dari katalog media
-  // (/media/*), hanya fitur unggah berkas baru yang nonaktif.
+
 }
