@@ -41,11 +41,13 @@
       </a>
       <div class="sf-header-controls">
         <button class="sf-menu-toggle" id="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav-links">Menu</button>
+        <button class="sf-member-btn" id="member-auth-btn" type="button">Masuk Member</button>
         <a class="sf-admin-link" href="/index.html" aria-label="Buka dashboard admin">Admin</a>
       </div>
       <div class="sf-nav-links" id="primary-nav-links">
         <a href="#katalog">Daftar Part</a>
         <a href="#kategori">Kelompok</a>
+        <a href="#member-area">Member &amp; Pesanan</a>
         <a href="#cocok">Kecocokan Motor</a>
         <a href="#tentang">Rujukan Kode</a>
       </div>
@@ -149,6 +151,19 @@
       </div>
     </section>
 
+    <section class="sf-member-section sf-shell" id="member-area" aria-labelledby="member-title">
+      <div class="sf-section-bar">
+        <div class="sf-section-title-group">
+          <span class="sf-section-index">LAYANAN PELANGGAN // ROLE MEMBER</span>
+          <h2 id="member-title">Daftar Simpan (Wishlist) &amp; Pesanan Saya</h2>
+        </div>
+        <div id="member-header-actions"></div>
+      </div>
+      <div id="member-panel-body" aria-live="polite">
+        <p class="sf-loading">Memeriksa sesi pelanggan...</p>
+      </div>
+    </section>
+
     <section class="sf-compatibility" id="cocok" aria-labelledby="compatibility-title">
       <div class="sf-shell sf-compatibility-inner">
         <div class="sf-compatibility-copy">
@@ -220,6 +235,11 @@
   <dialog class="sf-dialog" id="part-dialog" aria-labelledby="dialog-title">
     <button class="sf-dialog-close" type="button" aria-label="Tutup detail">&times;</button>
     <div id="dialog-content"></div>
+  </dialog>
+
+  <dialog class="sf-dialog sf-auth-dialog" id="member-dialog" aria-labelledby="member-dialog-title">
+    <button class="sf-dialog-close" type="button" data-close-member aria-label="Tutup dialog akun">&times;</button>
+    <div id="member-dialog-content"></div>
   </dialog>
 </body>
 </html>

@@ -9,7 +9,10 @@
     images: [],
     category: '',
     query: '',
-    visibleCount: PAGE_SIZE
+    visibleCount: PAGE_SIZE,
+    user: null,
+    wishlists: [],
+    orders: []
   };
 
   const categoryGrid = document.getElementById('category-grid');
@@ -26,6 +29,11 @@
   const compatibilityMessage = document.getElementById('compatibility-message');
   const dialog = document.getElementById('part-dialog');
   const dialogContent = document.getElementById('dialog-content');
+  const memberDialog = document.getElementById('member-dialog');
+  const memberDialogContent = document.getElementById('member-dialog-content');
+  const memberAuthBtn = document.getElementById('member-auth-btn');
+  const memberHeaderActions = document.getElementById('member-header-actions');
+  const memberPanelBody = document.getElementById('member-panel-body');
   const statsRow = document.getElementById('stats-row');
   const mobileNavToggle = document.getElementById('mobile-nav-toggle');
   const primaryNavLinks = document.getElementById('primary-nav-links');
@@ -48,7 +56,6 @@
     'Pendingin & Radiator': '/media/oli.webp'
   };
 
-  // Semua ilustrasi katalog berukuran persegi 627x627 sehingga dimensi gambar ditulis tetap untuk mencegah pergeseran layout.
   const IMG_SIZE = 627;
   const imgAttrs = (lazy) => `width="${IMG_SIZE}" height="${IMG_SIZE}" decoding="async"${lazy ? ' loading="lazy"' : ''}`;
   const PLACEHOLDER = '/media/filter-udara.webp';
@@ -60,10 +67,8 @@
   const formatPrice = (value) => `Rp${Number(value || 0).toLocaleString('id-ID')}`;
   const normalized = (value) => String(value || '').toLocaleLowerCase('id-ID');
 
-  // Hanya sparepart aktif yang tampil di storefront; item arsip disembunyikan.
   const activeParts = () => state.parts.filter((part) => part.active !== 0 && part.active !== false);
 
-  // Bila URL gambar masih mengarah ke endpoint R2 (/api/media/*) saat R2 nonaktif, gunakan gambar kategori/placeholder.
   function safeImageUrl(url, categoryName) {
     if (!url || String(url).startsWith('/api/media/')) {
       return categoryImage[categoryName] || PLACEHOLDER;
@@ -95,6 +100,13 @@
   }
 
   const stockLabel = { available: 'Tersedia', low: 'Stok menipis', empty: 'Stok habis' };
+  const orderStatusLabel = {
+    pending: 'Menunggu Persetujuan',
+    approved: 'Disetujui Manajer',
+    completed: 'Selesai',
+    rejected: 'Ditolak',
+    cancelled: 'Dibatalkan'
+  };
 
   function categories() {
     const active = activeParts();
@@ -252,15 +264,18 @@
       ? `MENAMPILKAN ${visibleParts.length} DARI ${parts.length} KOMPONEN${suffix}`
       : `MENAMPILKAN ${parts.length} KOMPONEN${suffix}`;
 
+    const savedSet = new Set(state.wishlists.map(w => String(w.partId)));
+
     productGrid.innerHTML = visibleParts.map((part) => {
       const list = map.get(part.id) || [];
       const status = stockStatus(part);
       const photoCount = list.length;
       const code = escapeHtml(part.code || 'TANPA-KODE');
+      const savedBadge = savedSet.has(String(part.id)) ? ' · TERSIMPAN' : '';
       return `<button class="sf-product-card" type="button" data-part-id="${escapeHtml(part.id)}" aria-label="Lihat detail ${escapeHtml(part.name)} (${code})">
         <span class="sf-card-head">
           <span class="sf-code">${code}</span>
-          <span class="sf-cat-tag">${escapeHtml(part.category || 'Sparepart')}</span>
+          <span class="sf-cat-tag">${escapeHtml(part.category || 'Sparepart')}${savedBadge}</span>
         </span>
         <span class="sf-card-media">
           <img src="${escapeHtml(primaryImage(part, map))}" alt="Ilustrasi ${escapeHtml(part.name)}" ${imgAttrs(true)}>
@@ -297,6 +312,316 @@
     motorSelect.innerHTML = '<option value="">Pilih tipe motor</option>' + entries.map((entry) => `<option value="${escapeHtml(entry)}">${escapeHtml(entry)}</option>`).join('');
   }
 
+  /* ---------- Fitur Role 3: Member Auth, Wishlist CRUD, & Pesanan CRUD ---------- */
+  async function loadMemberSession() {
+    try {
+      const authRes = await fetch('/api/auth', { cache: 'no-store', credentials: 'same-origin' });
+      const authData = authRes.ok ? await authRes.json() : { user: null };
+      state.user = authData.user || null;
+      if (state.user) {
+        const [wlRes, ordRes] = await Promise.all([
+          fetch('/api/wishlists', { cache: 'no-store', credentials: 'same-origin' }),
+          fetch('/api/orders', { cache: 'no-store', credentials: 'same-origin' })
+        ]);
+        state.wishlists = wlRes.ok ? ((await wlRes.json()).wishlists || []) : [];
+        state.orders = ordRes.ok ? ((await ordRes.json()).orders || []) : [];
+      } else {
+        state.wishlists = [];
+        state.orders = [];
+      }
+    } catch {
+      state.user = null;
+      state.wishlists = [];
+      state.orders = [];
+    }
+    renderMemberArea();
+    if (state.parts.length) renderProducts(imagesByPart());
+  }
+
+  function renderMemberArea() {
+    if (memberAuthBtn) {
+      if (state.user) {
+        memberAuthBtn.textContent = `${state.user.username} (${state.wishlists.length})`;
+        memberAuthBtn.classList.add('is-logged');
+      } else {
+        memberAuthBtn.textContent = 'Masuk Member';
+        memberAuthBtn.classList.remove('is-logged');
+      }
+    }
+    if (!memberPanelBody) return;
+
+    if (!state.user) {
+      if (memberHeaderActions) memberHeaderActions.innerHTML = '';
+      memberPanelBody.innerHTML = `
+        <div class="sf-member-guest">
+          <div>
+            <strong>Masuk sebagai Pelanggan / Member untuk Menyimpan &amp; Memesan Suku Cadang</strong>
+            <p>Simpan daftar komponen incaran (Wishlist) dengan catatan servis pribadi, ajukan pesanan reservasi suku cadang ke bengkel, dan pantau status persetujuan Manajer/Owner secara langsung.</p>
+          </div>
+          <div class="sf-member-actions">
+            <button type="button" class="sf-button sf-button-primary" data-open-auth="login">Masuk Akun Member</button>
+            <button type="button" class="sf-button sf-button-outline" data-open-auth="register">Daftar Member Baru</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (memberHeaderActions) {
+      memberHeaderActions.innerHTML = `
+        <div class="sf-member-actions">
+          <span class="sf-order-badge approved">${escapeHtml(state.user.fullName)} · ${escapeHtml(state.user.roleName)}</span>
+          <button type="button" class="sf-mini-btn" id="member-logout-btn">Keluar</button>
+        </div>
+      `;
+      document.getElementById('member-logout-btn')?.addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        await loadMemberSession();
+      });
+    }
+
+    const wishlistMarkup = state.wishlists.length
+      ? `<div class="sf-member-list">${state.wishlists.map(w => `
+          <div class="sf-member-item">
+            <div class="sf-member-item-top">
+              <div><code>${escapeHtml(w.partCode)}</code> <strong>${escapeHtml(w.partName)}</strong></div>
+              <strong>${formatPrice(w.price)}</strong>
+            </div>
+            <div style="color:var(--sf-muted)">Catatan: ${escapeHtml(w.note || 'Belum ada catatan pribadi')}</div>
+            <div class="sf-member-actions">
+              <button type="button" class="sf-mini-btn" data-order-part="${escapeHtml(w.partId)}">Ajukan Pesanan</button>
+              <button type="button" class="sf-mini-btn" data-edit-wl="${escapeHtml(w.id)}">Ubah Catatan</button>
+              <button type="button" class="sf-mini-btn sf-danger" data-del-wl="${escapeHtml(w.id)}">Hapus</button>
+            </div>
+          </div>`).join('')}</div>`
+      : '<p class="sf-empty" style="border:0">Wishlist Anda masih kosong. Buka salah satu sparepart pada tabel katalog lalu klik <strong>Simpan ke Wishlist</strong>.</p>';
+
+    const ordersMarkup = state.orders.length
+      ? `<div class="sf-member-list">${state.orders.map(ord => `
+          <div class="sf-member-item">
+            <div class="sf-member-item-top">
+              <div><code>${escapeHtml(ord.orderCode)}</code> · <strong>${escapeHtml(ord.motorInfo)}</strong></div>
+              <span class="sf-order-badge ${escapeHtml(ord.status)}">${escapeHtml(orderStatusLabel[ord.status] || ord.status)}</span>
+            </div>
+            <div>${ord.items.map(i => `${escapeHtml(i.name)} (${i.quantity} unit)`).join(', ')} — <strong>${formatPrice(ord.total)}</strong></div>
+            ${ord.notes ? `<div style="color:var(--sf-muted)">Catatan Anda: ${escapeHtml(ord.notes)}</div>` : ''}
+            ${ord.reviewedBy ? `<div style="color:var(--sf-ok)">Ditinjau oleh <strong>${escapeHtml(ord.reviewedBy)}</strong>${ord.reviewNote ? ': ' + escapeHtml(ord.reviewNote) : ''}</div>` : ''}
+            <div class="sf-member-actions">
+              ${ord.status === 'pending' ? `<button type="button" class="sf-mini-btn" data-edit-ord="${escapeHtml(ord.id)}">Edit Pesanan</button>` : ''}
+              ${['pending', 'cancelled', 'rejected'].includes(ord.status) ? `<button type="button" class="sf-mini-btn sf-danger" data-del-ord="${escapeHtml(ord.id)}">Hapus Pesanan</button>` : ''}
+            </div>
+          </div>`).join('')}</div>`
+      : '<p class="sf-empty" style="border:0">Belum ada pengajuan pesanan. Pilih sparepart pada katalog lalu klik <strong>Ajukan Pesanan</strong>.</p>';
+
+    memberPanelBody.innerHTML = `
+      <div class="sf-member-grid">
+        <div class="sf-member-box">
+          <div class="sf-member-box-head">
+            <span>DAFTAR SIMPAN / WISHLIST (${state.wishlists.length})</span>
+            <span>CRUD MEMBER</span>
+          </div>
+          ${wishlistMarkup}
+        </div>
+        <div class="sf-member-box">
+          <div class="sf-member-box-head">
+            <span>PESANAN &amp; RESERVASI SAYA (${state.orders.length})</span>
+            <span>STATUS PERSETUJUAN</span>
+          </div>
+          ${ordersMarkup}
+        </div>
+      </div>
+    `;
+  }
+
+  function openMemberAuthDialog(mode = 'login') {
+    const isLogin = mode === 'login';
+    memberDialogContent.innerHTML = `
+      <form class="sf-modal-form" id="sf-auth-form">
+        <h2 id="member-dialog-title">${isLogin ? 'Masuk Akun Pelanggan / Member' : 'Daftar Akun Member Baru'}</h2>
+        ${isLogin ? `
+          <label class="sf-modal-field">
+            <span>Username atau Email</span>
+            <input name="identifier" required autocomplete="username" placeholder="pelanggan atau pelanggan@motora.id">
+          </label>
+          <label class="sf-modal-field">
+            <span>Kata Sandi</span>
+            <input name="password" type="password" required autocomplete="current-password" placeholder="Masukkan kata sandi">
+          </label>
+          <div class="sf-demo-card">
+            <strong>Akun Demo UAS (Role 3 — Pelanggan / Member):</strong><br>
+            Username: <code>pelanggan</code> · Sandi: <code>MemberMotora123!</code><br>
+            <button type="button" class="sf-mini-btn" id="fill-demo-member" style="margin-top:8px">Isi Otomatis Akun Demo Pelanggan</button>
+          </div>
+        ` : `
+          <label class="sf-modal-field">
+            <span>Nama Lengkap</span>
+            <input name="fullName" required maxlength="100" placeholder="Nama lengkap Anda">
+          </label>
+          <label class="sf-modal-field">
+            <span>Username</span>
+            <input name="username" required maxlength="40" placeholder="contoh: andi_motor">
+          </label>
+          <label class="sf-modal-field">
+            <span>Email</span>
+            <input name="email" type="email" required maxlength="120" placeholder="nama@email.com">
+          </label>
+          <label class="sf-modal-field">
+            <span>Kata Sandi (Minimal 6 karakter)</span>
+            <input name="password" type="password" required minlength="6" maxlength="120" placeholder="Minimal 6 karakter">
+          </label>
+        `}
+        <p class="sf-modal-error" role="alert"></p>
+        <div class="sf-member-actions" style="justify-content:space-between">
+          <button type="button" class="sf-mini-btn" id="switch-auth-mode">${isLogin ? 'Belum punya akun? Daftar' : 'Sudah punya akun? Masuk'}</button>
+          <button type="submit" class="sf-button sf-button-primary">${isLogin ? 'Masuk Member' : 'Daftar Sekarang'}</button>
+        </div>
+      </form>
+    `;
+    const form = memberDialogContent.querySelector('#sf-auth-form');
+    const err = form.querySelector('.sf-modal-error');
+    memberDialogContent.querySelector('#switch-auth-mode').onclick = () => openMemberAuthDialog(isLogin ? 'register' : 'login');
+    memberDialogContent.querySelector('#fill-demo-member')?.addEventListener('click', () => {
+      form.elements.identifier.value = 'pelanggan';
+      form.elements.password.value = 'MemberMotora123!';
+      err.textContent = '';
+    });
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const submit = form.querySelector('[type=submit]');
+      submit.disabled = true;
+      err.textContent = '';
+      try {
+        const payload = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch(isLogin ? '/api/auth/login' : '/api/auth/register', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Autentikasi gagal.');
+        memberDialog.close();
+        await loadMemberSession();
+        document.getElementById('member-area')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      } catch (failure) {
+        err.textContent = failure.message;
+        submit.disabled = false;
+      }
+    };
+    if (!memberDialog.open) memberDialog.showModal();
+  }
+
+  function openWishlistEditDialog(wl) {
+    if (!wl) return;
+    memberDialogContent.innerHTML = `
+      <form class="sf-modal-form" id="sf-wl-form">
+        <h2 id="member-dialog-title">Ubah Catatan Wishlist</h2>
+        <p style="margin:0;color:var(--sf-muted)"><code>${escapeHtml(wl.partCode)}</code> · <strong>${escapeHtml(wl.partName)}</strong></p>
+        <label class="sf-modal-field">
+          <span>Catatan Pribadi / Jadwal Servis</span>
+          <input name="note" maxlength="200" value="${escapeHtml(wl.note || '')}" placeholder="Contoh: Ganti saat servis 20.000 km">
+        </label>
+        <p class="sf-modal-error" role="alert"></p>
+        <div class="sf-member-actions" style="justify-content:flex-end">
+          <button type="submit" class="sf-button sf-button-primary">Simpan Catatan</button>
+        </div>
+      </form>
+    `;
+    const form = memberDialogContent.querySelector('#sf-wl-form');
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const submit = form.querySelector('[type=submit]');
+      submit.disabled = true;
+      try {
+        const res = await fetch('/api/wishlists/' + encodeURIComponent(wl.id), {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note: form.elements.note.value.trim() })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal menyimpan catatan.');
+        memberDialog.close();
+        await loadMemberSession();
+      } catch (failure) {
+        form.querySelector('.sf-modal-error').textContent = failure.message;
+        submit.disabled = false;
+      }
+    };
+    if (!memberDialog.open) memberDialog.showModal();
+  }
+
+  function openOrderFormDialog(part, existingOrder = null) {
+    if (!state.user) {
+      if (dialog.open) dialog.close();
+      openMemberAuthDialog('login');
+      return;
+    }
+    const firstItem = existingOrder?.items?.[0];
+    const targetPart = part || state.parts.find(p => String(p.id) === String(firstItem?.partId));
+    if (!targetPart && !existingOrder) return;
+    const maxStock = targetPart?.stock || 99;
+    const initQty = firstItem ? firstItem.quantity : 1;
+    const initMotor = existingOrder ? existingOrder.motorInfo : (targetPart?.compatibility || '');
+    const initNotes = existingOrder ? existingOrder.notes : '';
+
+    memberDialogContent.innerHTML = `
+      <form class="sf-modal-form" id="sf-order-form">
+        <h2 id="member-dialog-title">${existingOrder ? 'Edit Pesanan ' + escapeHtml(existingOrder.orderCode) : 'Ajukan Pesanan Suku Cadang'}</h2>
+        <p style="margin:0;color:var(--sf-muted)"><code>${escapeHtml(targetPart?.code || firstItem?.code || '')}</code> · <strong>${escapeHtml(targetPart?.name || firstItem?.name || '')}</strong> (${formatPrice(targetPart?.price || firstItem?.unitPrice || 0)} / unit)</p>
+        <label class="sf-modal-field">
+          <span>Jumlah Unit (Tersedia: ${maxStock})</span>
+          <input name="quantity" type="number" required min="1" max="${Math.max(1, maxStock)}" value="${initQty}">
+        </label>
+        <label class="sf-modal-field">
+          <span>Tipe &amp; Tahun Motor Anda</span>
+          <input name="motorInfo" required maxlength="160" value="${escapeHtml(initMotor)}" placeholder="Contoh: Honda Vario 125 eSP 2022">
+        </label>
+        <label class="sf-modal-field">
+          <span>Catatan Pengambilan / Pemasangan</span>
+          <input name="notes" maxlength="300" value="${escapeHtml(initNotes)}" placeholder="Contoh: Ambil besok sore di bengkel">
+        </label>
+        <p class="sf-modal-error" role="alert"></p>
+        <div class="sf-member-actions" style="justify-content:flex-end">
+          <button type="submit" class="sf-button sf-button-primary">${existingOrder ? 'Simpan Perubahan' : 'Kirim Pengajuan Pesanan'}</button>
+        </div>
+      </form>
+    `;
+    const form = memberDialogContent.querySelector('#sf-order-form');
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const submit = form.querySelector('[type=submit]');
+      submit.disabled = true;
+      try {
+        const qty = Number(form.elements.quantity.value);
+        const motorInfo = form.elements.motorInfo.value.trim();
+        const notes = form.elements.notes.value.trim();
+        const url = existingOrder ? '/api/orders/' + encodeURIComponent(existingOrder.id) : '/api/orders';
+        const method = existingOrder ? 'PATCH' : 'POST';
+        const payload = existingOrder
+          ? { quantity: qty, motorInfo, notes }
+          : { motorInfo, notes, items: [{ partId: targetPart.id, quantity: qty }] };
+        const res = await fetch(url, {
+          method,
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pesanan.');
+        memberDialog.close();
+        if (dialog.open) dialog.close();
+        await loadMemberSession();
+        document.getElementById('member-area')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      } catch (failure) {
+        form.querySelector('.sf-modal-error').textContent = failure.message;
+        submit.disabled = false;
+      }
+    };
+    if (dialog.open) dialog.close();
+    if (!memberDialog.open) memberDialog.showModal();
+  }
+
   function openPart(id) {
     const part = state.parts.find((item) => String(item.id) === String(id));
     if (!part) return;
@@ -309,6 +634,8 @@
     const status = stockStatus(part);
     const dash = 'Belum tercatat';
     const code = escapeHtml(part.code || dash);
+    const isSaved = state.wishlists.some(w => String(w.partId) === String(part.id));
+
     dialogContent.innerHTML = `<div class="sf-dialog-grid">
       <div class="sf-dialog-media">
         <div>
@@ -330,6 +657,10 @@
           <div><dt>MEREK</dt><dd>${escapeHtml(part.brand || dash)}</dd></div>
           <div><dt>CATATAN APLIKASI</dt><dd>${escapeHtml(part.compatibility || dash)}</dd></div>
         </dl>
+        <div class="sf-dialog-cta-row">
+          <button type="button" class="sf-button sf-button-outline" id="dialog-save-wl">${isSaved ? 'Tersimpan di Wishlist' : 'Simpan ke Wishlist'}</button>
+          ${part.stock > 0 ? '<button type="button" class="sf-button sf-button-primary" id="dialog-order-btn">Ajukan Pesanan</button>' : ''}
+        </div>
       </div>
     </div>`;
     const main = dialogContent.querySelector('#gallery-main');
@@ -344,6 +675,26 @@
         main.src = url;
         main.alt = 'Foto ' + part.name;
       });
+    });
+    dialogContent.querySelector('#dialog-save-wl')?.addEventListener('click', async (event) => {
+      if (!state.user) {
+        dialog.close();
+        openMemberAuthDialog('login');
+        return;
+      }
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      await fetch('/api/wishlists', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partId: part.id, note: 'Disimpan dari detail katalog' })
+      });
+      await loadMemberSession();
+      btn.textContent = 'Tersimpan di Wishlist';
+    });
+    dialogContent.querySelector('#dialog-order-btn')?.addEventListener('click', () => {
+      openOrderFormDialog(part);
     });
     dialog.showModal();
   }
@@ -404,6 +755,16 @@
       });
     }
 
+    if (memberAuthBtn) {
+      memberAuthBtn.addEventListener('click', () => {
+        if (state.user) {
+          document.getElementById('member-area')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        } else {
+          openMemberAuthDialog('login');
+        }
+      });
+    }
+
     searchInput.addEventListener('input', () => {
       state.query = searchInput.value;
       state.visibleCount = PAGE_SIZE;
@@ -432,7 +793,44 @@
       });
     }
 
-    document.addEventListener('click', (event) => {
+    document.addEventListener('click', async (event) => {
+      const authOpen = event.target.closest('[data-open-auth]');
+      if (authOpen) {
+        openMemberAuthDialog(authOpen.dataset.openAuth);
+        return;
+      }
+      const orderPartBtn = event.target.closest('[data-order-part]');
+      if (orderPartBtn) {
+        const p = state.parts.find(x => String(x.id) === String(orderPartBtn.dataset.orderPart));
+        if (p) openOrderFormDialog(p);
+        return;
+      }
+      const editWlBtn = event.target.closest('[data-edit-wl]');
+      if (editWlBtn) {
+        openWishlistEditDialog(state.wishlists.find(w => w.id === editWlBtn.dataset.editWl));
+        return;
+      }
+      const delWlBtn = event.target.closest('[data-del-wl]');
+      if (delWlBtn) {
+        delWlBtn.disabled = true;
+        await fetch('/api/wishlists/' + encodeURIComponent(delWlBtn.dataset.delWl), { method: 'DELETE', credentials: 'same-origin' });
+        await loadMemberSession();
+        return;
+      }
+      const editOrdBtn = event.target.closest('[data-edit-ord]');
+      if (editOrdBtn) {
+        const ord = state.orders.find(o => o.id === editOrdBtn.dataset.editOrd);
+        if (ord) openOrderFormDialog(null, ord);
+        return;
+      }
+      const delOrdBtn = event.target.closest('[data-del-ord]');
+      if (delOrdBtn) {
+        delOrdBtn.disabled = true;
+        await fetch('/api/orders/' + encodeURIComponent(delOrdBtn.dataset.delOrd), { method: 'DELETE', credentials: 'same-origin' });
+        await loadMemberSession();
+        return;
+      }
+
       if (event.target.closest('.sf-load-more')) {
         state.visibleCount += PAGE_SIZE;
         renderProducts(imagesByPart());
@@ -482,12 +880,18 @@
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     });
+    if (memberDialog) {
+      memberDialog.querySelector('[data-close-member]')?.addEventListener('click', () => memberDialog.close());
+      memberDialog.addEventListener('click', (event) => {
+        if (event.target === memberDialog) memberDialog.close();
+      });
+    }
   }
 
   async function loadCatalog() {
     renderSkeletons();
     try {
-      const response = await fetch('/api/state', { cache: 'no-store' });
+      const response = await fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) throw new Error('Katalog tidak dapat dimuat.');
       const data = await response.json();
       state.parts = Array.isArray(data.parts) ? data.parts : [];
@@ -500,6 +904,7 @@
       renderCategoryFilters();
       populateMotorSelect();
       renderProducts(map);
+      await loadMemberSession();
     } catch (error) {
       categoryGrid.setAttribute('aria-busy', 'false');
       productGrid.setAttribute('aria-busy', 'false');

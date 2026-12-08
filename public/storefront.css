@@ -204,6 +204,111 @@ main:focus { outline: none; }
 }
 .sf-admin-link:hover { background: var(--sf-ink); color: var(--sf-white); }
 .sf-admin-link:active { background: var(--sf-accent); color: var(--sf-white); border-color: var(--sf-accent); }
+.sf-member-btn {
+  display: inline-flex; align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--sf-accent);
+  color: var(--sf-white);
+  border: 1px solid var(--sf-accent);
+  border-radius: var(--sf-r-sm);
+  font: var(--sf-t-mono);
+  white-space: nowrap;
+}
+.sf-member-btn:hover { background: var(--sf-ink); border-color: var(--sf-ink); }
+.sf-member-btn.is-logged { background: var(--sf-ok); border-color: var(--sf-ok); }
+
+/* Area Member: Wishlist & Pesanan Pelanggan */
+.sf-member-section { padding: 12px 0 clamp(44px, 6vw, 72px); }
+.sf-member-guest {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 18px;
+  padding: 22px 24px;
+  background: var(--sf-white);
+  border: 1px solid var(--sf-line-strong);
+  border-left: 4px solid var(--sf-accent);
+  border-radius: var(--sf-r-md);
+}
+.sf-member-guest p { margin: 6px 0 0; color: var(--sf-muted); font: var(--sf-t-small); max-width: 640px; }
+.sf-member-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.sf-member-box {
+  background: var(--sf-white);
+  border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-md);
+  overflow: hidden;
+}
+.sf-member-box-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--sf-paper-2);
+  border-bottom: 1px solid var(--sf-line-strong);
+  font: var(--sf-t-mono);
+}
+.sf-member-list { display: grid; gap: 0; }
+.sf-member-item {
+  display: grid; gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sf-line);
+  font: var(--sf-t-small);
+}
+.sf-member-item:last-child { border-bottom: 0; }
+.sf-member-item-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+.sf-member-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sf-mini-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 12px;
+  background: var(--sf-paper);
+  border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-sm);
+  color: var(--sf-ink);
+  font: 600 12px/1 var(--sf-sans);
+}
+.sf-mini-btn:hover { background: var(--sf-ink); border-color: var(--sf-ink); color: var(--sf-white); }
+.sf-mini-btn.sf-danger { color: var(--sf-accent-ink); border-color: var(--sf-accent); }
+.sf-mini-btn.sf-danger:hover { background: var(--sf-accent); color: var(--sf-white); }
+.sf-order-badge {
+  display: inline-flex; align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-sm);
+  font: var(--sf-t-mono); font-size: 11px;
+  text-transform: uppercase;
+}
+.sf-order-badge.pending { background: #fff8eb; border-color: var(--sf-warn); color: var(--sf-warn); }
+.sf-order-badge.approved, .sf-order-badge.completed { background: #ecf7ee; border-color: var(--sf-ok); color: var(--sf-ok); }
+.sf-order-badge.rejected, .sf-order-badge.cancelled { background: var(--sf-paper-2); color: var(--sf-muted); }
+
+.sf-auth-dialog { width: min(500px, calc(100vw - 28px)); }
+.sf-modal-form { padding: 28px 24px 24px; display: grid; gap: 14px; }
+.sf-modal-form h2 { margin: 0; font: 800 22px/1.2 var(--sf-sans); }
+.sf-modal-field { display: grid; gap: 6px; }
+.sf-modal-field span { font: var(--sf-t-mono); color: var(--sf-ink); }
+.sf-modal-field input, .sf-modal-field textarea {
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--sf-line-strong); border-radius: var(--sf-r-sm);
+  background: var(--sf-paper); color: var(--sf-ink); font: var(--sf-t-small);
+}
+.sf-modal-error {
+  margin: 0; padding: 10px 12px;
+  background: var(--sf-accent-wash); border-left: 3px solid var(--sf-accent);
+  color: var(--sf-accent-ink); font: var(--sf-t-small);
+}
+.sf-modal-error:empty { display: none; }
+.sf-demo-card {
+  padding: 12px; background: var(--sf-paper); border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-sm); font: var(--sf-t-small);
+}
+.sf-dialog-cta-row {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 14px;
+  border-top: 1px solid var(--sf-line);
+}
 
 /* Workbench (Meja Pencarian Cepat & Lembar Spesifikasi di layar pertama) */
 .sf-workbench {
@@ -1041,6 +1146,7 @@ main:focus { outline: none; }
   .sf-nav-links { gap: 12px; }
   .sf-workbench { grid-template-columns: minmax(0, 1fr); }
   .sf-workbench-main { border-right: 0; border-bottom: 1px solid var(--sf-ink); }
+  .sf-member-grid { grid-template-columns: 1fr; }
   .sf-compatibility-inner { grid-template-columns: 1fr; gap: 28px; }
   .sf-reference-inner { grid-template-columns: 1fr; gap: 28px; }
   .sf-dialog-grid { grid-template-columns: 1fr; }

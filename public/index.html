@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a0a0a">
-<title>Motora — Inventaris Sparepart Motor</title>
+<title>Motora: Dashboard Inventaris &amp; RBAC</title>
 <link rel="icon" href="/motora.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/variables.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operations.css">
 <script src="/operations.js" defer></script><script src="/app.js" defer></script>
@@ -11,10 +11,24 @@
 <body>
 <a class="skip" href="#main">Langsung ke konten</a>
 <header class="topbar"><div class="top-inner">
-<a class="wordmark" href="#ringkasan" aria-label="Motora, ringkasan"><img src="/motora.svg" alt="">MOTORA</a>
-<nav aria-label="Navigasi utama" id="nav"><a href="#ringkasan">Ringkasan</a><a href="#katalog">Katalog</a><a href="#transaksi">Transaksi</a><a href="#laporan">Laporan</a><a href="#kategori">Kategori</a></nav>
-<div class="right-head"><span class="date" id="today"></span><span class="profile" title="Ruang kerja toko" aria-label="Ruang kerja toko" id="profile"></span></div>
+<a class="wordmark" href="#ringkasan" aria-label="Motora, ringkasan"><img src="/motora.svg" alt="" width="35" height="28">MOTORA</a>
+<nav aria-label="Navigasi utama" id="nav">
+  <a href="#ringkasan">Ringkasan</a>
+  <a href="#katalog">Katalog</a>
+  <a href="#kategori">Kategori</a>
+  <a href="#pemasok">Pemasok</a>
+  <a href="#pesanan">Pesanan</a>
+  <a href="#transaksi">Transaksi</a>
+  <a href="#laporan">Laporan</a>
+  <a href="#pengguna">Pengguna</a>
+  <a href="#rbac">RBAC</a>
+</nav>
+<div class="right-head">
+  <a class="op-store-link" href="/">Storefront</a>
+  <span class="date" id="today"></span>
+  <div class="profile" id="profile"></div>
+</div>
 </div></header>
-<main id="main" tabindex="-1"><p class="load" role="status">Memuat inventaris…</p></main>
+<main id="main" tabindex="-1"><p class="load" role="status">Memuat inventaris...</p></main>
 <div id="toast" role="status" aria-live="polite"></div>
 </body></html>
