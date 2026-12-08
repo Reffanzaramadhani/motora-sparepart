@@ -1,12 +1,15 @@
 (() => {
   'use strict';
 
+  const PAGE_SIZE = 16;
+
   const state = {
     parts: [],
     categories: [],
     images: [],
     category: '',
-    query: ''
+    query: '',
+    visibleCount: PAGE_SIZE
   };
 
   const categoryGrid = document.getElementById('category-grid');
@@ -15,6 +18,7 @@
   const heroSearchInput = document.getElementById('hero-search');
   const heroSearchBtn = document.getElementById('hero-search-btn');
   const productGrid = document.getElementById('product-grid');
+  const catalogPagination = document.getElementById('catalog-pagination');
   const catalogNote = document.getElementById('catalog-note');
   const searchInput = document.getElementById('part-search');
   const motorSelect = document.getElementById('motor-select');
@@ -23,6 +27,8 @@
   const dialog = document.getElementById('part-dialog');
   const dialogContent = document.getElementById('dialog-content');
   const statsRow = document.getElementById('stats-row');
+  const mobileNavToggle = document.getElementById('mobile-nav-toggle');
+  const primaryNavLinks = document.getElementById('primary-nav-links');
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const categoryImage = {
@@ -117,7 +123,7 @@
     return categoryMatches && (!query || fields.some((field) => field.includes(query)));
   }
 
-  const filteredParts = () => activeParts().filter(matchesFilter).sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  const filteredParts = () => activeParts().filter(matchesFilter).sort((a, b) => a.code.localeCompare(b.code, 'id', { numeric: true }));
 
   function renderSkeletons() {
     categoryGrid.setAttribute('aria-busy', 'true');
@@ -144,12 +150,17 @@
   function renderHeroShortcuts() {
     if (!heroCategoryChips) return;
     const list = categories();
-    heroCategoryChips.innerHTML = `<button type="button" class="sf-chip" data-category="">Semua (${activeParts().length})</button>` +
-      list.map((category, index) => {
+    const previewLimit = 5;
+    const preview = list.slice(0, previewLimit);
+    const remaining = list.length - preview.length;
+    heroCategoryChips.innerHTML =
+      `<button type="button" class="sf-chip" data-category="">Semua (${activeParts().length})</button>` +
+      preview.map((category, index) => {
         const count = activeParts().filter((part) => part.category === category.name).length;
         const code = `G${String(index + 1).padStart(2, '0')}`;
         return `<button type="button" class="sf-chip" data-category="${escapeHtml(category.name)}"><span class="sf-chip-code">${code}</span>${escapeHtml(category.name)} (${count})</button>`;
-      }).join('');
+      }).join('') +
+      (remaining > 0 ? `<a href="#kategori" class="sf-chip sf-chip-more">+${remaining} Kelompok Lainnya</a>` : '');
   }
 
   function renderCategories(map) {
@@ -202,19 +213,46 @@
     });
   }
 
+  function renderPagination(shownCount, totalCount) {
+    if (!catalogPagination) return;
+    const remaining = totalCount - shownCount;
+    if (remaining <= 0) {
+      catalogPagination.hidden = true;
+      catalogPagination.innerHTML = '';
+      return;
+    }
+    const nextBatch = Math.min(PAGE_SIZE, remaining);
+    catalogPagination.hidden = false;
+    catalogPagination.innerHTML = `
+      <p class="sf-pagination-status">Menampilkan ${shownCount} dari ${totalCount} komponen (${remaining} belum ditampilkan)</p>
+      <div class="sf-pagination-actions">
+        <button type="button" class="sf-button sf-button-primary sf-load-more">Tampilkan ${nextBatch} berikutnya</button>
+        <button type="button" class="sf-button sf-button-outline sf-show-all">Tampilkan semua (${totalCount})</button>
+      </div>
+    `;
+  }
+
   function renderProducts(map) {
     productGrid.setAttribute('aria-busy', 'false');
     const parts = filteredParts();
-    const suffix = state.category ? ` di kelompok ${state.category}` : '';
-    catalogNote.textContent = parts.length ? `MENAMPILKAN ${parts.length} KOMPONEN${suffix.toUpperCase()}` : '0 KOMPONEN COCOK DENGAN FILTER';
+    const visibleParts = parts.slice(0, state.visibleCount);
+    const suffix = state.category ? ` DI KELOMPOK ${state.category.toUpperCase()}` : '';
+
     if (!parts.length) {
+      catalogNote.textContent = '0 KOMPONEN COCOK DENGAN FILTER';
+      renderPagination(0, 0);
       const hasFilter = Boolean(state.category || state.query.trim());
       productGrid.innerHTML = hasFilter
         ? '<p class="sf-empty">Tidak ada sparepart yang cocok dengan kata kunci atau kelompok ini. <button type="button" class="reset-filter">Tampilkan semua sparepart</button></p>'
         : '<p class="sf-empty">Katalog belum memiliki sparepart aktif. Tambahkan data sparepart melalui dashboard admin.</p>';
       return;
     }
-    productGrid.innerHTML = parts.map((part) => {
+
+    catalogNote.textContent = visibleParts.length < parts.length
+      ? `MENAMPILKAN ${visibleParts.length} DARI ${parts.length} KOMPONEN${suffix}`
+      : `MENAMPILKAN ${parts.length} KOMPONEN${suffix}`;
+
+    productGrid.innerHTML = visibleParts.map((part) => {
       const list = map.get(part.id) || [];
       const status = stockStatus(part);
       const photoCount = list.length;
@@ -251,6 +289,7 @@
         </span>
       </button>`;
     }).join('');
+    renderPagination(visibleParts.length, parts.length);
   }
 
   function populateMotorSelect() {
@@ -309,12 +348,19 @@
     dialog.showModal();
   }
 
+  function closeMobileNav() {
+    if (!mobileNavToggle || !primaryNavLinks) return;
+    mobileNavToggle.setAttribute('aria-expanded', 'false');
+    primaryNavLinks.classList.remove('is-open');
+  }
+
   function scrollToCatalog() {
     document.getElementById('katalog').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
   }
 
   function applyQuery(value, shouldScroll) {
     state.query = value;
+    state.visibleCount = PAGE_SIZE;
     searchInput.value = value;
     if (heroSearchInput) heroSearchInput.value = value;
     renderProducts(imagesByPart());
@@ -323,6 +369,7 @@
 
   function setCategory(category) {
     state.category = category;
+    state.visibleCount = PAGE_SIZE;
     updateFilterButtons();
     renderProducts(imagesByPart());
     scrollToCatalog();
@@ -331,6 +378,7 @@
   function resetFilters() {
     state.category = '';
     state.query = '';
+    state.visibleCount = PAGE_SIZE;
     searchInput.value = '';
     if (heroSearchInput) heroSearchInput.value = '';
     motorSelect.value = '';
@@ -339,8 +387,26 @@
   }
 
   function bindEvents() {
+    if (mobileNavToggle && primaryNavLinks) {
+      mobileNavToggle.addEventListener('click', () => {
+        const nextOpen = mobileNavToggle.getAttribute('aria-expanded') !== 'true';
+        mobileNavToggle.setAttribute('aria-expanded', String(nextOpen));
+        primaryNavLinks.classList.toggle('is-open', nextOpen);
+      });
+      primaryNavLinks.addEventListener('click', (event) => {
+        if (event.target.closest('a')) closeMobileNav();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && mobileNavToggle.getAttribute('aria-expanded') === 'true') {
+          closeMobileNav();
+          mobileNavToggle.focus();
+        }
+      });
+    }
+
     searchInput.addEventListener('input', () => {
       state.query = searchInput.value;
+      state.visibleCount = PAGE_SIZE;
       if (heroSearchInput) heroSearchInput.value = searchInput.value;
       renderProducts(imagesByPart());
     });
@@ -348,6 +414,7 @@
     if (heroSearchInput) {
       heroSearchInput.addEventListener('input', () => {
         state.query = heroSearchInput.value;
+        state.visibleCount = PAGE_SIZE;
         searchInput.value = heroSearchInput.value;
         renderProducts(imagesByPart());
       });
@@ -366,6 +433,16 @@
     }
 
     document.addEventListener('click', (event) => {
+      if (event.target.closest('.sf-load-more')) {
+        state.visibleCount += PAGE_SIZE;
+        renderProducts(imagesByPart());
+        return;
+      }
+      if (event.target.closest('.sf-show-all')) {
+        state.visibleCount = activeParts().length;
+        renderProducts(imagesByPart());
+        return;
+      }
       const resetButton = event.target.closest('.reset-filter');
       if (resetButton) {
         resetFilters();
@@ -391,6 +468,7 @@
       }
       state.category = '';
       state.query = selected;
+      state.visibleCount = PAGE_SIZE;
       searchInput.value = selected;
       if (heroSearchInput) heroSearchInput.value = selected;
       updateFilterButtons();
@@ -425,6 +503,7 @@
     } catch (error) {
       categoryGrid.setAttribute('aria-busy', 'false');
       productGrid.setAttribute('aria-busy', 'false');
+      renderPagination(0, 0);
       const message = '<p class="sf-error">Gagal memuat data katalog dari server. Periksa sambungan jaringan lalu tekan tombol muat ulang. <button type="button" class="reload-catalog">Muat ulang katalog</button></p>';
       categoryGrid.innerHTML = message;
       productGrid.innerHTML = message;

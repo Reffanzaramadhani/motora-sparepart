@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /index.html
+
+Sitemap: https://motora.reffanzaramadhani344.workers.dev/sitemap.xml

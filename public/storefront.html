@@ -4,11 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f1ea">
-  <meta name="description" content="Katalog teknis sparepart motor Motora: cari nomor part, saring berdasarkan kelompok komponen, dan cocokkan tipe motor.">
+  <meta name="description" content="Katalog teknis sparepart motor Motora: cari 80+ nomor part lintas 10 kelompok sistem kendaraan, lengkap dengan merek, harga, stok, dan kecocokan tipe motor.">
   <title>Motora Parts: Buku Indeks &amp; Katalog Suku Cadang Motor</title>
+  <link rel="canonical" href="https://motora.reffanzaramadhani344.workers.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:site_name" content="Motora Parts">
+  <meta property="og:title" content="Motora Parts: Buku Indeks &amp; Katalog Suku Cadang Motor">
+  <meta property="og:description" content="Telusuri 80+ komponen suku cadang motor matic, bebek, dan sport lintas 10 kelompok sistem kendaraan.">
+  <meta property="og:url" content="https://motora.reffanzaramadhani344.workers.dev/">
+  <meta property="og:image" content="https://motora.reffanzaramadhani344.workers.dev/media/piston.webp">
   <link rel="icon" href="/motora.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/storefront.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "AutoPartsStore",
+    "name": "Motora Parts",
+    "url": "https://motora.reffanzaramadhani344.workers.dev/",
+    "description": "Katalog informasi dan inventaris suku cadang sepeda motor matic, bebek, dan sport.",
+    "image": "https://motora.reffanzaramadhani344.workers.dev/media/piston.webp"
+  }
+  </script>
   <script src="/storefront.js" defer></script>
 </head>
 <body>
@@ -21,41 +39,46 @@
         <span class="sf-brand-name">Motora</span>
         <span class="sf-brand-tag">Indeks Suku Cadang</span>
       </a>
-      <div class="sf-nav-links">
+      <div class="sf-header-controls">
+        <button class="sf-menu-toggle" id="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav-links">Menu</button>
+        <a class="sf-admin-link" href="/index.html" aria-label="Buka dashboard admin">Admin</a>
+      </div>
+      <div class="sf-nav-links" id="primary-nav-links">
         <a href="#katalog">Daftar Part</a>
         <a href="#kategori">Kelompok</a>
         <a href="#cocok">Kecocokan Motor</a>
         <a href="#tentang">Rujukan Kode</a>
       </div>
-      <a class="sf-admin-link" href="/index.html" aria-label="Buka dashboard admin">Admin</a>
     </nav>
   </header>
 
   <main id="content" tabindex="-1">
     <section class="sf-workbench sf-shell" id="beranda" aria-labelledby="hero-title">
       <div class="sf-workbench-main">
-        <div class="sf-doc-meta">
-          <span class="sf-doc-code">DOK. KATALOG-ID // REV. 2026</span>
-          <span class="sf-doc-scope">Suku Cadang Matic, Bebek, Sport</span>
-        </div>
-
-        <h1 id="hero-title">Buku Indeks &amp; Spesifikasi Suku Cadang Motor.</h1>
-        <p class="sf-hero-intro">Cari langsung menggunakan nomor kode part (misal <code>MP-004</code>), nama komponen, atau saring menurut tipe kendaraan yang tercatat di inventaris bengkel.</p>
-
-        <div class="sf-quick-lookup" aria-label="Meja pencarian cepat suku cadang">
-          <div class="sf-lookup-row">
-            <label class="sf-lookup-field" for="hero-search">
-              <span class="sf-field-label">01 / Cari Nomor Part atau Nama Komponen</span>
-              <div class="sf-lookup-input-wrap">
-                <input id="hero-search" type="search" autocomplete="off" placeholder="Ketik kode MP-001, piston, kampas rem, atau tipe motor...">
-                <button class="sf-button sf-button-primary" type="button" id="hero-search-btn">Cari di Katalog</button>
-              </div>
-            </label>
+        <div>
+          <div class="sf-doc-meta">
+            <span class="sf-doc-code">DOK. KATALOG-ID // REV. 2026</span>
+            <span class="sf-doc-scope">Suku Cadang Matic, Bebek, Sport</span>
           </div>
-          <div class="sf-lookup-shortcuts">
-            <span class="sf-shortcut-label">02 / Lompat ke Kelompok:</span>
-            <div class="sf-shortcut-chips" id="hero-category-chips">
-              <a href="#katalog" class="sf-chip">Semua Komponen</a>
+
+          <h1 id="hero-title">Buku Indeks &amp; Spesifikasi Suku Cadang Motor.</h1>
+          <p class="sf-hero-intro">Cari langsung menggunakan nomor kode part (misal <code>MP-004</code>), nama komponen, merek, atau saring menurut tipe kendaraan yang tercatat di inventaris bengkel.</p>
+
+          <div class="sf-quick-lookup" aria-label="Meja pencarian cepat suku cadang">
+            <div class="sf-lookup-row">
+              <label class="sf-lookup-field" for="hero-search">
+                <span class="sf-field-label">01 / Cari Nomor Part atau Nama Komponen</span>
+                <div class="sf-lookup-input-wrap">
+                  <input id="hero-search" type="search" autocomplete="off" placeholder="Kode MP-001, nama part, atau motor...">
+                  <button class="sf-button sf-button-primary" type="button" id="hero-search-btn">Cari di Katalog</button>
+                </div>
+              </label>
+            </div>
+            <div class="sf-lookup-shortcuts">
+              <span class="sf-shortcut-label">02 / Lompat ke Kelompok Sistem:</span>
+              <div class="sf-shortcut-chips" id="hero-category-chips">
+                <a href="#katalog" class="sf-chip">Semua Komponen</a>
+              </div>
             </div>
           </div>
         </div>
@@ -100,7 +123,7 @@
       <div class="sf-catalog-tools" role="search">
         <label class="sf-search-field" for="part-search">
           <span>Saring kata kunci / kode part</span>
-          <input id="part-search" type="search" autocomplete="off" placeholder="Nama, kode MP-xxx, merek, atau tipe motor">
+          <input id="part-search" type="search" autocomplete="off" placeholder="Cari kode, nama, merek, motor...">
         </label>
         <div class="sf-filter-group" id="category-filters" role="group" aria-label="Filter kategori sparepart">
           <button class="sf-filter-button is-selected" data-category="" type="button" aria-pressed="true">Semua</button>
@@ -110,6 +133,7 @@
       <div class="sf-product-grid" id="product-grid" aria-live="polite" aria-busy="true">
         <p class="sf-loading">Memuat katalog sparepart...</p>
       </div>
+      <div class="sf-pagination" id="catalog-pagination" aria-live="polite" hidden></div>
     </section>
 
     <section class="sf-highlights sf-shell" id="kategori" aria-labelledby="category-title">
@@ -134,7 +158,7 @@
         </div>
         <form class="sf-compatibility-form" id="compatibility-form">
           <label for="motor-select">Pilih Tipe &amp; Kelas Motor</label>
-          <select id="motor-select" name="motor">
+          <select id="motor-select" name="motor" aria-describedby="compatibility-message">
             <option value="">Pilih tipe motor</option>
           </select>
           <button class="sf-button sf-button-primary" type="submit">Tampilkan sparepart yang cocok</button>
@@ -171,7 +195,7 @@
             <span>627&times;627 PX</span>
           </div>
           <img src="/media/filter-udara.webp" alt="Ilustrasi filter udara sparepart motor" width="627" height="627" loading="lazy" decoding="async">
-          <figcaption>Ilustrasi standar katalog: Filter Udara Matic (Kelompok Mesin)</figcaption>
+          <figcaption>Ilustrasi standar katalog: Filter Udara Viscous (Kelompok Filter &amp; Pelumas)</figcaption>
         </figure>
       </div>
     </section>

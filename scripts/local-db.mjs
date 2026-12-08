@@ -29,22 +29,24 @@ class LocalStatement {
   }
 }
 
-export function openLocalDb(databasePath, migrationsPath) {
+export function openLocalDb(databasePath, migrationsPath, options = {}) {
   if (databasePath !== ':memory:') mkdirSync(dirname(databasePath), { recursive: true });
   const database = new DatabaseSync(databasePath);
   database.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
-  database.exec('CREATE TABLE IF NOT EXISTS local_migrations (name TEXT PRIMARY KEY)');
-  for (const name of readdirSync(migrationsPath).filter(name => name.endsWith('.sql')).sort()) {
-    database.exec('BEGIN IMMEDIATE');
-    try {
-      if (!database.prepare('SELECT name FROM local_migrations WHERE name = ?').get(name)) {
-        database.exec(readFileSync(join(migrationsPath, name), 'utf8'));
-        database.prepare('INSERT INTO local_migrations (name) VALUES (?)').run(name);
+  if (options?.migrate === true) {
+    database.exec('CREATE TABLE IF NOT EXISTS local_migrations (name TEXT PRIMARY KEY)');
+    for (const name of readdirSync(migrationsPath).filter(name => name.endsWith('.sql')).sort()) {
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        if (!database.prepare('SELECT name FROM local_migrations WHERE name = ?').get(name)) {
+          database.exec(readFileSync(join(migrationsPath, name), 'utf8'));
+          database.prepare('INSERT INTO local_migrations (name) VALUES (?)').run(name);
+        }
+        database.exec('COMMIT');
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
       }
-      database.exec('COMMIT');
-    } catch (error) {
-      database.exec('ROLLBACK');
-      throw error;
     }
   }
   return {

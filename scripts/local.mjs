@@ -40,7 +40,7 @@ class LocalBucket {
 }
 
 const env = {
-  DB: openLocalDb(databasePath, join(root, 'drizzle')),
+  DB: openLocalDb(databasePath, join(root, 'drizzle'), { migrate: true }),
   ADMIN_TOKEN: process.env.ADMIN_TOKEN || '',
   MEDIA_BUCKET: process.env.MOTORA_LOCAL_MEDIA === 'off' ? null : new LocalBucket(join(root, '.data/media'))
 };

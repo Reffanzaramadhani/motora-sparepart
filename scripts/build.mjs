@@ -15,13 +15,10 @@ for (const [path, type] of files) {
   const bytes = await readFile(join(publicRoot, path));
   resources[path] = [type, bytes.toString('base64')];
 }
-const seed = await readFile(join(root, 'server/seed.mjs'), 'utf8');
-const apiSource = await readFile(join(root, 'server/api.mjs'), 'utf8');
-const api = apiSource.replace(/^import\s*\{[^}]*\}\s*from\s*['"]\.\/seed\.mjs['"];?\s*$/m, '');
+const api = await readFile(join(root, 'server/api.mjs'), 'utf8');
 if (/^import\s/m.test(api)) throw new Error('Ada impor server tambahan yang belum disertakan dalam build.');
 const dispatch = await readFile(join(root, 'server/dispatch.mjs'), 'utf8');
 const worker = [
-  seed.replace('export async function seedDemo', 'async function seedDemo'),
   api.replace('export async function handleApi', 'async function handleApi'),
   dispatch.replace('export async function dispatch', 'async function dispatch'),
   'const staticResources = ' + JSON.stringify(resources) + ';',

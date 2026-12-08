@@ -7,7 +7,7 @@ const mimeTypes = {
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
-  '.txt': 'text/plain; charset=utf-8'
+  '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 
 export async function publicFiles(root, prefix = '') {

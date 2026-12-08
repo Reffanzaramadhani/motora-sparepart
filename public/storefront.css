@@ -1,12 +1,12 @@
 /* Motora Parts: Buku Indeks & Katalog Teknis Suku Cadang (Direct Technical Catalog)
    Design Read: Reading this as: technical spare-parts index and workshop lookup catalog for motorcycle owners and mechanics, in an industrial print-datasheet and parts-manual visual language, dial ENERGY 2 / RHYTHM 2 / MOTION 1.
    Alasan keputusan desain satu baris (R-31):
-   - Warna (R-01, R-29): Kertas manual hangat (#f4f1ea), latar gambar menyatu (#ece8df), tinta cetak (#15171a), dan satu aksen oranye industri (#b13a00) memberi karakter buku suku cadang bengkel sekaligus menjaga kontras baca tinggi.
-   - Layout (R-05): Menggantikan pola hero brosur SaaS dengan Meja Pencarian Cepat (Workbench) di layar pertama + Tabel Indeks Kartu Datasheet di bawahnya agar pengguna langsung mencari nomor part atau tipe motor tanpa melewati navigasi berulang.
+   - Warna (R-01, R-29): Kertas manual hangat (#f4f1ea), latar gambar menyatu (#eae5db), tinta cetak (#15171a), dan satu aksen oranye industri (#b13a00) memberi karakter buku suku cadang bengkel sekaligus menjaga kontras baca tinggi.
+   - Layout (R-05): Menggantikan pola hero brosur SaaS dengan Meja Pencarian Cepat (Workbench) di layar pertama + Tabel Indeks Kartu Datasheet terpaginasi di bawahnya agar pengguna langsung mencari nomor part tanpa menggulir puluhan ribu piksel.
    - Tipografi (R-06): Inter variable self-hosted dipakai untuk judul dan nilai spesifikasi, sedangkan monospace sistem dipakai secara konsisten pada nomor kode part (MP-xxx), nomor bagian (BAGIAN 01..04), dan penghitung stok/item.
    - Spacing (R-05): Seluruh modul dibingkai dengan garis teknis 1px (#868178) dan pembagi sel seperti lembar spesifikasi suku cadang (datasheet), bukan kartu mengambang.
-   - Kartu (R-14): Setiap kartu produk memiliki pita header teknis di bagian atas (nomor kode MP-xxx di kiri, kelompok komponen di kanan), bingkai foto sewarna latar gambar agar tidak terjadi kotak-dalam-kotak, dan baris spesifikasi terstruktur (Aplikasi, Status, Harga).
-   - Ilustrasi & ikon (R-04, R-22): Menggunakan foto komponen asli 627x627 (/media/*.webp) dengan mix-blend-mode: multiply di atas latar kertas hangat tanpa ikon dekoratif AI.
+   - Kartu (R-14): Setiap kartu produk memiliki pita header teknis di bagian atas (nomor kode MP-xxx di kiri, kelompok komponen di kanan), bingkai foto sewarna latar gambar, dan baris spesifikasi terstruktur (Merek, Aplikasi, Status, Harga).
+   - Ilustrasi & ikon (R-04, R-22): Menggunakan 18 foto komponen asli 627x627 (/media/*.webp) dengan mix-blend-mode: multiply di atas latar kertas hangat tanpa ikon dekoratif AI.
    - Glassmorphism (R-10): Hanya digunakan pada backdrop dialog modal (1 elemen) untuk memfokuskan pembacaan lembar detail komponen, sedangkan header memakai kertas solid bergaris batas tegas.
    - Motion (R-19): Patuh penuh pada dial MOTION 1 (hanya perubahan state hover, active, dan focus-visible tanpa scroll-reveal atau animasi berulang). */
 
@@ -60,7 +60,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 html, body { overflow-x: clip; }
 body {
   margin: 0;
@@ -130,7 +130,10 @@ main:focus { outline: none; }
   border-top: 3px solid var(--sf-accent);
   border-bottom: 1px solid var(--sf-ink);
 }
-.sf-global-nav { min-height: 62px; display: flex; align-items: center; gap: 24px; }
+.sf-global-nav {
+  min-height: 60px;
+  display: flex; align-items: center; gap: 20px;
+}
 .sf-brand {
   display: inline-flex; align-items: center; gap: 10px;
   min-height: 44px;
@@ -150,7 +153,34 @@ main:focus { outline: none; }
   font-weight: 500;
 }
 
-.sf-nav-links { display: flex; align-items: center; gap: clamp(14px, 2vw, 26px); margin-inline: auto; }
+.sf-nav-links {
+  display: flex; align-items: center;
+  gap: clamp(14px, 2vw, 26px);
+  margin-inline: auto;
+  order: 2;
+}
+.sf-header-controls {
+  display: inline-flex; align-items: center; gap: 8px;
+  order: 3;
+}
+.sf-menu-toggle {
+  display: none;
+  align-items: center; justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--sf-white);
+  border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-sm);
+  color: var(--sf-ink);
+  font: var(--sf-t-mono);
+}
+.sf-menu-toggle:hover { border-color: var(--sf-ink); background: var(--sf-paper-2); }
+.sf-menu-toggle[aria-expanded="true"] {
+  background: var(--sf-ink);
+  border-color: var(--sf-ink);
+  color: var(--sf-white);
+}
+
 .sf-nav-links a, .sf-admin-link {
   display: inline-flex; align-items: center;
   min-height: 44px;
@@ -159,6 +189,7 @@ main:focus { outline: none; }
   text-decoration: none;
   padding: 0 4px;
   border-bottom: 2px solid transparent;
+  white-space: nowrap;
   transition: color .15s ease, border-color .15s ease;
 }
 .sf-nav-links a:hover { color: var(--sf-accent-ink); border-bottom-color: var(--sf-accent); }
@@ -179,21 +210,23 @@ main:focus { outline: none; }
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr);
   gap: 0;
-  margin-top: 24px;
+  margin-top: 20px;
   background: var(--sf-white);
   border: 1px solid var(--sf-ink);
   border-radius: var(--sf-r-md);
 }
 .sf-workbench-main {
   display: flex; flex-direction: column; justify-content: space-between;
-  padding: clamp(24px, 3.5vw, 40px);
+  min-width: 0;
+  padding: clamp(22px, 2.8vw, 34px);
   border-right: 1px solid var(--sf-ink);
 }
+.sf-workbench-main > * { min-width: 0; }
 .sf-doc-meta {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px;
-  padding-bottom: 14px;
-  margin-bottom: 20px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--sf-line);
   font: var(--sf-t-mono);
 }
@@ -208,20 +241,21 @@ main:focus { outline: none; }
 
 .sf-workbench h1 {
   margin: 0;
-  font: 800 clamp(30px, 4vw, 48px)/1.08 var(--sf-sans);
+  font: 800 clamp(28px, 3.6vw, 44px)/1.08 var(--sf-sans);
   letter-spacing: -.035em;
   text-wrap: balance;
 }
 .sf-hero-intro {
   max-width: 620px;
-  margin: 14px 0 24px;
+  margin: 12px 0 18px;
   color: var(--sf-muted);
-  font-size: 16px; line-height: 1.55;
+  font-size: 15px; line-height: 1.55;
 }
 
 /* Panel Pencarian Cepat Langsung di Hero */
 .sf-quick-lookup {
-  padding: 18px;
+  min-width: 0;
+  padding: 16px;
   background: var(--sf-paper);
   border: 1px solid var(--sf-line-strong);
   border-left: 4px solid var(--sf-accent);
@@ -255,7 +289,7 @@ main:focus { outline: none; }
   outline-offset: 2px;
 }
 .sf-lookup-shortcuts {
-  margin-top: 14px;
+  margin-top: 12px;
   padding-top: 12px;
   border-top: 1px dashed var(--sf-line-strong);
 }
@@ -272,6 +306,8 @@ main:focus { outline: none; }
   color: var(--sf-ink-soft);
   font: 600 13px/1 var(--sf-sans);
   text-decoration: none;
+  white-space: nowrap;
+  flex: none;
   transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
 .sf-chip:hover {
@@ -283,6 +319,11 @@ main:focus { outline: none; }
   background: var(--sf-accent);
   border-color: var(--sf-accent);
   color: var(--sf-white);
+}
+.sf-chip-more {
+  background: var(--sf-accent-wash);
+  border-color: var(--sf-accent);
+  color: var(--sf-accent-ink);
 }
 .sf-chip-code {
   margin-right: 6px;
@@ -297,12 +338,12 @@ main:focus { outline: none; }
 .sf-stats-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin-top: 24px;
+  margin-top: 18px;
   border: 1px solid var(--sf-line-strong);
   background: var(--sf-paper);
 }
 .sf-stat {
-  padding: 14px 16px;
+  padding: 12px 16px;
 }
 .sf-stat + .sf-stat { border-left: 1px solid var(--sf-line-strong); }
 .sf-stat-key {
@@ -313,13 +354,13 @@ main:focus { outline: none; }
 }
 .sf-stat strong {
   display: block;
-  margin-top: 4px;
-  font: 800 clamp(22px, 2.5vw, 30px)/1 var(--sf-mono);
+  margin-top: 3px;
+  font: 800 clamp(22px, 2.4vw, 28px)/1 var(--sf-mono);
   font-variant-numeric: tabular-nums;
 }
 .sf-stat span:last-child {
   display: block;
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--sf-muted);
   font: var(--sf-t-small);
   font-size: 13px;
@@ -328,6 +369,7 @@ main:focus { outline: none; }
 /* Lembar Spesifikasi Kanan (Technical Spec Card) */
 .sf-spec-sheet {
   display: flex; flex-direction: column;
+  min-width: 0;
   background: var(--sf-paper-2);
 }
 .sf-spec-header {
@@ -341,12 +383,12 @@ main:focus { outline: none; }
 .sf-spec-group { color: #d6d8dc; font-weight: 500; }
 .sf-spec-figure {
   display: grid; place-items: center;
-  padding: 20px;
+  padding: 18px;
   background: var(--sf-paper-2);
   border-bottom: 1px solid var(--sf-line-strong);
 }
 .sf-spec-figure img {
-  width: min(240px, 100%);
+  width: min(220px, 100%);
   height: auto; aspect-ratio: 1 / 1;
   object-fit: contain;
   mix-blend-mode: multiply;
@@ -429,7 +471,7 @@ main:focus { outline: none; }
 .sf-text-link:hover { color: var(--sf-ink); border-color: var(--sf-ink); }
 
 /* Bagian 01: Tabel Indeks Katalog */
-.sf-catalog-section { padding: clamp(40px, 5vw, 64px) 0 24px; }
+.sf-catalog-section { padding: clamp(36px, 4.5vw, 56px) 0 24px; }
 .sf-result-note {
   margin: 0;
   padding: 6px 10px;
@@ -448,7 +490,7 @@ main:focus { outline: none; }
   border: 1px solid var(--sf-line-strong);
   border-radius: var(--sf-r-md);
 }
-.sf-search-field { flex: 1 1 260px; max-width: 380px; }
+.sf-search-field { flex: 1 1 260px; max-width: 360px; }
 .sf-search-field span {
   display: block; margin-bottom: 6px;
   color: var(--sf-ink-soft);
@@ -457,6 +499,7 @@ main:focus { outline: none; }
 .sf-filter-group {
   display: flex; flex-wrap: wrap; gap: 8px;
   align-items: center;
+  flex: 1 1 520px;
 }
 .sf-search-field input,
 .sf-compatibility-form select {
@@ -489,6 +532,7 @@ main:focus { outline: none; }
   color: var(--sf-ink-soft);
   font: 600 13px/1 var(--sf-sans);
   white-space: nowrap;
+  flex: none;
   transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
 .sf-filter-button:hover { border-color: var(--sf-ink); background: var(--sf-paper-2); }
@@ -593,11 +637,13 @@ main:focus { outline: none; }
   color: var(--sf-muted);
   font-family: var(--sf-mono);
   font-size: 11px;
+  flex: none;
 }
 .sf-spec-val {
   color: var(--sf-ink);
   font-weight: 500;
   text-align: right;
+  text-wrap: pretty;
 }
 .sf-card-bottom {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -621,6 +667,31 @@ main:focus { outline: none; }
   background: var(--sf-ink);
   border-color: var(--sf-ink);
   color: var(--sf-white);
+}
+
+/* Baris Paginasi Bertahap Katalog (ui-states: many items) */
+.sf-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 18px;
+  background: var(--sf-white);
+  border: 1px solid var(--sf-line-strong);
+  border-radius: var(--sf-r-md);
+}
+.sf-pagination[hidden] { display: none; }
+.sf-pagination-status {
+  margin: 0;
+  color: var(--sf-ink-soft);
+  font: var(--sf-t-mono);
+}
+.sf-pagination-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Indikator stok membedakan warna sekaligus bentuk geometri (R-25 / C-4). */
@@ -964,9 +1035,11 @@ main:focus { outline: none; }
 }
 .sf-dialog-details dd.sf-mono { font-family: var(--sf-mono); font-size: 13px; color: var(--sf-accent-ink); }
 
-/* Breakpoint menengah (tablet & laptop kecil: 641px - 980px) */
+/* Breakpoint menengah (tablet & laptop kecil: 681px - 980px) */
 @media (max-width: 980px) {
-  .sf-workbench { grid-template-columns: 1fr; }
+  .sf-brand-tag { display: none; }
+  .sf-nav-links { gap: 12px; }
+  .sf-workbench { grid-template-columns: minmax(0, 1fr); }
   .sf-workbench-main { border-right: 0; border-bottom: 1px solid var(--sf-ink); }
   .sf-compatibility-inner { grid-template-columns: 1fr; gap: 28px; }
   .sf-reference-inner { grid-template-columns: 1fr; gap: 28px; }
@@ -974,37 +1047,53 @@ main:focus { outline: none; }
   .sf-dialog-media { border-right: 0; border-bottom: 1px solid var(--sf-line-strong); }
 }
 
-/* Breakpoint ponsel (<= 640px) */
-@media (max-width: 640px) {
+/* Breakpoint ponsel (<= 680px): header sticky ramping <= 58px + horizontal scroll rail untuk chip/filter */
+@media (max-width: 680px) {
   :root { --sf-shell: calc(100vw - 24px); }
+  html { scroll-padding-top: 72px; }
   body { font-size: 15px; }
+
   .sf-global-nav {
-    display: grid;
-    grid-template-columns: 1fr auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
-    gap: 4px 12px;
-    padding: 8px 0;
+    min-height: 56px;
+    gap: 8px;
+    padding: 6px 0;
   }
-  .sf-brand-tag { display: none; }
+  .sf-menu-toggle { display: inline-flex; }
+  .sf-admin-link { padding: 8px 12px; }
   .sf-nav-links {
-    grid-column: 1 / -1;
-    order: 3;
+    display: none;
+    order: 4;
     width: 100%;
     margin: 0;
-    padding-top: 4px;
-    border-top: 1px solid var(--sf-line);
+    padding: 8px 0 4px;
+    border-top: 1px solid var(--sf-line-strong);
     flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 2px 12px;
+    gap: 6px 14px;
   }
-  .sf-nav-links a { white-space: nowrap; font-size: 13px; }
-  .sf-admin-link { padding: 8px 12px; justify-self: end; }
+  .sf-nav-links.is-open { display: flex; }
+  .sf-nav-links a { font-size: 13px; }
 
   .sf-workbench { margin-top: 14px; }
   .sf-workbench-main { padding: 18px 16px; }
   .sf-workbench h1 { font-size: clamp(26px, 7.8vw, 34px); }
   .sf-lookup-input-wrap { flex-direction: column; }
   .sf-lookup-input-wrap .sf-button { width: 100%; }
+
+  /* Horizontal scroll rail 1 baris di ponsel agar 11 chip/filter tidak memakan 500px tinggi layar */
+  .sf-shortcut-chips,
+  .sf-filter-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    padding-bottom: 4px;
+    max-width: 100%;
+  }
 
   .sf-stats-row { grid-template-columns: 1fr; }
   .sf-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 14px; }
@@ -1017,8 +1106,12 @@ main:focus { outline: none; }
   .sf-section-bar { align-items: start; flex-direction: column; }
   .sf-catalog-tools { flex-direction: column; align-items: stretch; padding: 14px; }
   .sf-search-field { max-width: none; flex: none; }
-  .sf-filter-group { width: 100%; }
+  .sf-filter-group { flex: none; width: 100%; }
   .sf-product-grid { grid-template-columns: 1fr; }
+
+  .sf-pagination { flex-direction: column; align-items: stretch; padding: 14px; }
+  .sf-pagination-actions { flex-direction: column; }
+  .sf-pagination-actions .sf-button { width: 100%; }
 
   .sf-category-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .sf-compatibility-form { padding: 18px; }

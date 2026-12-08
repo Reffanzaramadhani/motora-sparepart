@@ -1,5 +1,3 @@
-import { seedDemo } from './seed.mjs';
-
 class InputError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
@@ -81,6 +79,7 @@ async function state(db) {
       db.prepare('SELECT * FROM categories ORDER BY sortOrder, name COLLATE NOCASE'),
       db.prepare('SELECT * FROM product_images ORDER BY partId, sortOrder, rowid')
     ]);
+    if (!categoriesResult || !imagesResult) migrated = false;
   } catch (error) {
     // Migrasi 0001 belum dijalankan: kembalikan bentuk data lama agar katalog tetap hidup.
     if (!/no such table/i.test(String(error.message))) throw error;
@@ -95,20 +94,17 @@ async function state(db) {
     order.total += line.quantity * line.unitPrice;
   }
   const parts = partsResult.results.map(row => ({...row,active:Boolean(row.active)}));
-  const images = migrated
-    ? imagesResult.results.map(row => ({...row,isPrimary:Boolean(row.isPrimary)}))
-    : [];
+  if (!migrated) {
+    return {parts,transactions,suppliers:suppliers.results};
+  }
+  const images = imagesResult.results.map(row => ({...row,isPrimary:Boolean(row.isPrimary)}));
   // Foto utama yang belum punya baris galeri tetap tampil sebagai foto pertama.
   for (const part of parts) {
     if (part.image && !images.some(image => image.partId === part.id)) {
       images.push({id:'',partId:part.id,url:part.image,source:'static',isPrimary:true,sortOrder:0});
     }
   }
-  const categoryNames = migrated
-    ? categoriesResult.results
-    : [...new Set(parts.map(part => part.category).filter(Boolean))]
-      .sort((a,b) => a.localeCompare(b,'id'))
-      .map(name => ({id:'',name,description:'',image:'',sortOrder:0}));
+  const categoryNames = categoriesResult.results;
   return {parts,transactions,suppliers:suppliers.results,categories:categoryNames,images,migrated};
 }
 
@@ -135,21 +131,16 @@ async function partWrite(db, body, id) {
   const values = fields.map(field => partFields[field](body[field]));
   const imageValue = fields.includes('image') ? values[fields.indexOf('image')] : null;
   if (id) {
-    // Periksa keberadaan lebih dulu agar ID yang tidak ditemukan tetap mengembalikan 404
-    // (bukan kegagalan foreign key) dan tidak ada perubahan yang sempat berjalan.
-    if (!await db.prepare('SELECT id FROM parts WHERE id = ?').bind(id).first()) {
+    const assignments = fields.map(field => field + ' = ?').join(', ');
+    const result = await db.prepare('UPDATE parts SET ' + assignments + ' WHERE id = ?').bind(...values,id).run();
+    if (result?.meta?.changes === 0) {
       throw new InputError('Sparepart tidak ditemukan.',404);
     }
-    const assignments = fields.map(field => field + ' = ?').join(', ');
-    const statements = [db.prepare('UPDATE parts SET ' + assignments + ' WHERE id = ?').bind(...values,id)];
     if (imageValue) {
-      // Foto utama diganti lewat field lama: selaraskan galeri.
-      statements.push(...primaryImageStatements(db, id, imageValue));
+      await db.batch(primaryImageStatements(db, id, imageValue));
     } else if (imageValue !== null) {
-      // Gambar dikosongkan: hanya cabut status "utama", baris galeri tidak dihapus.
-      statements.push(db.prepare('UPDATE product_images SET isPrimary = 0 WHERE partId = ?').bind(id));
+      await db.prepare('UPDATE product_images SET isPrimary = 0 WHERE partId = ?').bind(id).run();
     }
-    await db.batch(statements);
     return {ok:true,id};
   }
   id = crypto.randomUUID();
@@ -413,7 +404,7 @@ export async function handleApi(request,env) {
     const db = env.DB;
 
     if (method === 'GET' || method === 'HEAD') {
-      if (path === '/api/state') { await seedDemo(db); return reply(await state(db)); }
+      if (path === '/api/state') return reply(await state(db));
       if (path === '/api/auth') return reply({required:Boolean(env.ADMIN_TOKEN),ok:await authorized(request,env)});
       if (path === '/api/uploads/status') return reply({available:Boolean(env.MEDIA_BUCKET && typeof env.MEDIA_BUCKET.put === 'function')});
       const mediaKey = path.match(/^\/api\/media\/([^/]+)$/)?.[1];
@@ -449,8 +440,6 @@ export async function handleApi(request,env) {
       try { body = await request.json(); } catch { throw new InputError('Data JSON tidak valid.'); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InputError('Data tidak valid.');
     }
-    await seedDemo(db);
-
     if (partUpdate) return reply(await partWrite(db,body,decodeURIComponent(partUpdate)));
     if (partDelete) return reply(await deletePart(db,decodeURIComponent(partDelete)));
     if (partRestore) return reply(await restorePart(db,decodeURIComponent(partRestore)));
