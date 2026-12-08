@@ -10,25 +10,36 @@
 </head>
 <body>
 <a class="skip" href="#main">Langsung ke konten</a>
-<header class="topbar"><div class="top-inner">
-<a class="wordmark" href="#ringkasan" aria-label="Motora, ringkasan"><img src="/motora.svg" alt="" width="35" height="28">MOTORA</a>
-<nav aria-label="Navigasi utama" id="nav">
-  <a href="#ringkasan">Ringkasan</a>
-  <a href="#katalog">Katalog</a>
-  <a href="#kategori">Kategori</a>
-  <a href="#pemasok">Pemasok</a>
-  <a href="#pesanan">Pesanan</a>
-  <a href="#transaksi">Transaksi</a>
-  <a href="#laporan">Laporan</a>
-  <a href="#pengguna">Pengguna</a>
-  <a href="#rbac">RBAC</a>
-</nav>
-<div class="right-head">
-  <a class="op-store-link" href="/">Storefront</a>
-  <span class="date" id="today"></span>
-  <div class="profile" id="profile"></div>
-</div>
-</div></header>
+<header class="topbar">
+  <div class="top-inner">
+    <a class="wordmark" href="#ringkasan" aria-label="Motora, ringkasan">
+      <img src="/motora.svg" alt="" width="32" height="26">
+      <span>MOTORA</span>
+      <span class="op-brand-sub">OPERASIONAL</span>
+    </a>
+    <div class="right-head">
+      <a class="op-store-link" href="/"><svg class="op-mini-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14V6l6-4 6 4v8H2zm4 0V9h4v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>Storefront</span></a>
+      <span class="date" id="today"></span>
+      <div class="profile" id="profile"></div>
+      <button type="button" class="op-nav-toggle" id="admin-nav-toggle" aria-expanded="false" aria-controls="nav" hidden>Menu</button>
+    </div>
+  </div>
+  <div class="op-subnav-bar" id="subnav-bar" hidden>
+    <div class="op-subnav-inner">
+      <nav aria-label="Navigasi utama" id="nav" class="op-module-nav">
+        <a href="#ringkasan">Ringkasan</a>
+        <a href="#katalog">Katalog</a>
+        <a href="#kategori">Kategori</a>
+        <a href="#pemasok">Pemasok</a>
+        <a href="#pesanan" class="op-nav-split">Pesanan</a>
+        <a href="#transaksi">Transaksi</a>
+        <a href="#laporan">Laporan</a>
+        <a href="#pengguna" class="op-nav-split">Pengguna</a>
+        <a href="#rbac">RBAC</a>
+      </nav>
+    </div>
+  </div>
+</header>
 <main id="main" tabindex="-1"><p class="load" role="status">Memuat inventaris...</p></main>
 <div id="toast" role="status" aria-live="polite"></div>
 </body></html>

@@ -64,23 +64,72 @@
 .op-metrics span{text-transform:uppercase;letter-spacing:.055em;color:#535353}
 .op-metrics strong{font-size:clamp(1.22rem,3vw,2.5rem);line-height:1.2;letter-spacing:-.045em;overflow-wrap:anywhere}
 
-/* Navigasi & badge pengguna multi-role di topbar */
-.top-inner{gap:18px}
-#nav{gap:18px;overflow-x:auto;scrollbar-width:none}
-#nav::-webkit-scrollbar{display:none}
-#nav a{white-space:nowrap}
-.op-store-link{font:12px/1 var(--op-mono,monospace);text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border:1px solid #cfcfcc;text-decoration:none;white-space:nowrap}
-.op-store-link:hover{background:#f2f2ef;border-color:#111}
-.op-user-bar{display:inline-flex;align-items:center;gap:10px;font-family:var(--op-mono,monospace);font-size:12px}
-.op-role-pill{display:inline-flex;align-items:center;padding:4px 8px;background:#121212;color:#fff;font-family:var(--op-mono,monospace);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-.op-role-pill.manager{background:#1d4ed8}
+/* Navigasi 2 lapis & badge pengguna multi-role di topbar (tanpa pemotongan teks pada 9 modul) */
+.topbar{position:sticky;top:0;z-index:40;background:#fff;border-top:3px solid #b13a00;border-bottom:1px solid #d8d8d6}
+.top-inner{height:60px;gap:16px}
+.wordmark{gap:9px;font-size:26px;letter-spacing:-1.4px}
+.wordmark img{width:30px;height:24px}
+.op-brand-sub{font:600 11px/1 var(--op-mono,monospace);font-style:normal;letter-spacing:.08em;color:#555a62;padding-left:10px;border-left:1px solid #cfcfcc;text-transform:uppercase}
+.right-head{gap:12px;min-width:0}
+.op-mini-ic{width:14px;height:14px;flex:none}
+.op-store-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;font:600 11px/1 var(--op-mono,monospace);text-transform:uppercase;letter-spacing:.05em;padding:0 12px;border:1px solid #bdbdbb;background:#fff;color:#121313;text-decoration:none;white-space:nowrap;transition:background .14s ease,border-color .14s ease}
+.op-store-link:hover{background:#f4f1ea;border-color:#121313}
+.date{color:#555a62;font-size:11px;letter-spacing:.05em}
+.profile{border-left:1px solid #d8d8d6;padding-left:12px}
+.op-user-bar{display:inline-flex;align-items:center;gap:8px;font-family:var(--op-mono,monospace);font-size:12px;white-space:nowrap}
+.op-user-name{color:#121313;font-weight:600}
+.op-role-pill{display:inline-flex;align-items:center;padding:5px 9px;background:#121313;color:#fff;font-family:var(--op-mono,monospace);font-size:11px;font-weight:600;line-height:1;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.op-role-pill.manager{background:#8f2f00}
 .op-role-pill.member{background:#256332}
-.op-status-pill{display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #999;font-family:var(--op-mono,monospace);font-size:11px;text-transform:uppercase}
+.op-status-pill{display:inline-flex;align-items:center;padding:3px 8px;border:1px solid #999;font-family:var(--op-mono,monospace);font-size:11px;text-transform:uppercase;white-space:nowrap}
 .op-status-pill.pending{background:#fff8eb;border-color:#944f00;color:#944f00}
 .op-status-pill.approved,.op-status-pill.completed,.op-status-pill.active{background:#ecf7ee;border-color:#256332;color:#256332}
 .op-status-pill.rejected,.op-status-pill.cancelled,.op-status-pill.inactive{background:#f5f5f5;border-color:#666;color:#555}
-.op-logout-btn{min-height:38px;padding:6px 10px;border:1px solid #161616;background:#fff;font:11px/1 var(--op-mono,monospace);text-transform:uppercase;cursor:pointer}
-.op-logout-btn:hover{background:#161616;color:#fff}
+.op-logout-btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid #161616;background:#fff;color:#121313;font:600 11px/1 var(--op-mono,monospace);text-transform:uppercase;letter-spacing:.05em;cursor:pointer;white-space:nowrap;transition:background .14s ease,color .14s ease}
+.op-logout-btn:hover{background:#121313;color:#fff}
+.op-nav-toggle{display:none;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:1px solid #161616;background:#fff;color:#121313;font:600 12px/1 var(--op-mono,monospace);text-transform:uppercase;letter-spacing:.05em;cursor:pointer}
+.op-nav-toggle[aria-expanded="true"]{background:#121313;color:#fff}
+
+/* Lapis ke-2: Rail modul penuh tanpa terpotong */
+.op-subnav-bar{background:#f7f6f2;border-top:1px solid #e2e0da}
+.op-subnav-bar[hidden]{display:none}
+.op-subnav-inner{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+#nav.op-module-nav{display:flex;align-items:stretch;gap:2px;min-height:46px;overflow-x:auto;scrollbar-width:none}
+#nav.op-module-nav::-webkit-scrollbar{display:none}
+#nav.op-module-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;font:600 12px/1 var(--op-mono,monospace);color:#555a62;text-transform:uppercase;letter-spacing:.045em;text-decoration:none;white-space:nowrap;position:relative;transition:color .14s ease,background .14s ease}
+#nav.op-module-nav a[hidden]{display:none}
+#nav.op-module-nav a:hover{color:#121313;background:rgba(18,19,19,.045)}
+#nav.op-module-nav a[aria-current]{color:#121313;background:#fff;font-weight:700}
+#nav.op-module-nav a[aria-current]::after{content:'';height:2px;position:absolute;bottom:0;left:0;right:0;background:#b13a00}
+#nav.op-module-nav a.op-nav-split{margin-left:10px;padding-left:18px}
+#nav.op-module-nav a.op-nav-split::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:1px;height:18px;background:#cfcfcc}
+.topbar :focus-visible{outline:2px solid #b13a00;outline-offset:2px}
+
+@media(max-width:980px){
+  .op-brand-sub,.date{display:none}
+}
+@media(max-width:860px){
+  .top-inner{height:auto;min-height:58px;padding-top:8px;padding-bottom:8px;flex-wrap:nowrap;gap:10px}
+  .wordmark{font-size:22px}
+  .wordmark img{width:26px;height:21px}
+  .right-head{order:0;gap:8px}
+  .profile{display:flex!important;border-left:0;padding-left:0}
+  .op-user-name,.op-store-link span{display:none}
+  .op-store-link{min-height:44px;padding:0 12px}
+  .op-logout-btn{min-height:44px;padding:0 10px}
+  .op-nav-toggle:not([hidden]){display:inline-flex}
+  .op-subnav-bar{display:none}
+  .op-subnav-bar.is-open:not([hidden]){display:block}
+  #nav.op-module-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:10px 0 12px;margin-top:0;overflow:visible}
+  #nav.op-module-nav a{min-height:44px;padding:10px 12px;background:#fff;border:1px solid #d8d8d6;justify-content:flex-start}
+  #nav.op-module-nav a.op-nav-split{margin-left:0;padding-left:12px}
+  #nav.op-module-nav a.op-nav-split::before{display:none}
+  #nav.op-module-nav a[aria-current]{border-color:#121313;border-left:3px solid #b13a00}
+  #nav.op-module-nav a[aria-current]::after{display:none}
+}
+@media(max-width:490px){
+  .op-role-pill{display:none}
+}
 
 /* Layar Login Multi-Role & Pintasan Akun Demo */
 .op-auth-wrap{max-width:520px;margin:28px auto;border:1px solid #161616;background:#fff;padding:28px}

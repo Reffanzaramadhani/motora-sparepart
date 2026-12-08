@@ -886,6 +886,41 @@
         if (event.target === memberDialog) memberDialog.close();
       });
     }
+
+    // Elevasi halus pada header saat digulir & indikator seksi aktif (scroll-spy)
+    const sfHeader = document.querySelector('.sf-header');
+    if (sfHeader) {
+      const onScroll = () => sfHeader.classList.toggle('is-scrolled', window.scrollY > 12);
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+    const navAnchors = [...(primaryNavLinks?.querySelectorAll('a[href^="#"]') || [])];
+    const setActiveNav = (id) => {
+      navAnchors.forEach((a) => {
+        if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    navAnchors.forEach((a) => {
+      a.addEventListener('click', () => setActiveNav(a.getAttribute('href').slice(1)));
+    });
+    if ('IntersectionObserver' in window && navAnchors.length) {
+      const sections = navAnchors
+        .map((a) => document.getElementById(a.getAttribute('href').slice(1)))
+        .filter(Boolean);
+      const observer = new IntersectionObserver((entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible?.target?.id) setActiveNav(visible.target.id);
+      }, { rootMargin: '-25% 0px -55% 0px', threshold: [0.1, 0.35] });
+      sections.forEach((sec) => observer.observe(sec));
+    }
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && primaryNavLinks?.classList.contains('is-open')) {
+        primaryNavLinks.classList.remove('is-open');
+        mobileNavToggle?.setAttribute('aria-expanded', 'false');
+        mobileNavToggle?.focus();
+      }
+    });
   }
 
   async function loadCatalog() {

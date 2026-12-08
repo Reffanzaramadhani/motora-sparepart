@@ -2,6 +2,8 @@
   'use strict';
   const main = document.getElementById('main');
   const nav = document.getElementById('nav');
+  const subnavBar = document.getElementById('subnav-bar');
+  const navToggle = document.getElementById('admin-nav-toggle');
   const profileEl = document.getElementById('profile');
   const paths = {
     shop: '<path d="M3 10h18l-2-6H5l-2 6zm1 0v10h16V10M9 20v-6h6v6M2 10c0 3 5 3 5 0 0 3 5 3 5 0 0 3 5 3 5 0 0 3 5 3 5 0"/>',
@@ -66,6 +68,14 @@
       '#rbac': 'rbac'
     };
     const loggedInStaff = (!app.auth.required) || (app.auth.ok && app.auth.user && app.auth.user.roleCode !== 'member');
+    if (subnavBar) {
+      subnavBar.hidden = !loggedInStaff;
+      if (!loggedInStaff) subnavBar.classList.remove('is-open');
+    }
+    if (navToggle) {
+      navToggle.hidden = !loggedInStaff;
+      if (!loggedInStaff) navToggle.setAttribute('aria-expanded', 'false');
+    }
     if (nav) {
       nav.hidden = !loggedInStaff;
       nav.querySelectorAll('a').forEach(a => {
@@ -79,7 +89,7 @@
     }
     profileEl.innerHTML =
       '<div class="op-user-bar">' +
-      '<span>' + escape(app.auth.user.username) + '</span>' +
+      '<span class="op-user-name">' + escape(app.auth.user.username) + '</span>' +
       '<span class="op-role-pill ' + escape(app.auth.user.roleCode) + '">' + escape(app.auth.user.roleName) + '</span>' +
       '<button type="button" class="op-logout-btn" id="logout-btn">Keluar</button>' +
       '</div>';
@@ -222,7 +232,24 @@
   });
   main.addEventListener('input', e => { if (e.target.id === 'search') { filter.query = e.target.value; results(); } });
   main.addEventListener('change', e => { if (e.target.dataset.filter) { filter[e.target.dataset.filter] = e.target.value; results(); } });
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  const closeMobileNav = () => {
+    subnavBar?.classList.remove('is-open');
+    navToggle?.setAttribute('aria-expanded', 'false');
+  };
+  navToggle?.addEventListener('click', () => {
+    const open = subnavBar?.classList.toggle('is-open');
+    navToggle.setAttribute('aria-expanded', String(Boolean(open)));
+  });
+  nav?.addEventListener('click', e => {
+    if (e.target.closest('a')) closeMobileNav();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && subnavBar?.classList.contains('is-open')) {
+      closeMobileNav();
+      navToggle?.focus();
+    }
+  });
+  window.addEventListener('hashchange', () => { closeMobileNav(); render(); window.scrollTo(0, 0); });
 
   async function start() {
     try {
