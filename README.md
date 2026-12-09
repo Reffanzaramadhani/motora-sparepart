@@ -1,26 +1,51 @@
-# Motora
+# Motora Parts
 
-Aplikasi inventaris sparepart motor berbahasa Indonesia. Gunakan katalog untuk mencari komponen, mencatat barang masuk dan penjualan, lalu melihat riwayat serta laporan. Data awal merupakan contoh untuk demonstrasi tugas.
+Aplikasi web katalog teknis dan manajemen inventaris suku cadang motor berbahasa Indonesia dengan autentikasi multi-role dan pengelolaan **Role-Based Access Control (RBAC)** dinamis.
 
-Halaman utama adalah **storefront pelanggan** (katalog premium dengan kategori dinamis, pencarian, filter kecocokan motor, dan galeri foto produk). Dashboard operasional (inventaris, transaksi, laporan, kategori) tersedia di `/index.html` atau `/admin`.
+## URL Aplikasi (Produksi)
 
-## Menjalankan di komputer
+- **Storefront & Portal Pelanggan:** https://motora.reffanzaramadhani344.workers.dev/
+- **Dashboard Admin & RBAC:** https://motora.reffanzaramadhani344.workers.dev/admin
 
-1. Pasang Node.js versi 22.13 atau lebih baru.
-2. Buka terminal di folder proyek yang berisi `package.json`.
-3. Jalankan `npm start` dan buka **http://127.0.0.1:3000** di browser.
+## Akun Demo Pengujian (3 Role)
 
-Aplikasi memakai modul bawaan Node.js. Pada komputer lokal, data tersimpan di `.data/motora.db`. Jalankan kembali dari folder proyek yang sama untuk melanjutkan menggunakan data tersebut. Server lokal secara bawaan hanya mendengarkan koneksi dari komputer sendiri.
+| Role | Username | Email | Kata Sandi | Halaman Login | Hak Akses Utama |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Administrator** (`admin`) | `admin` | `admin@motora.id` | `AdminMotora123!` | `/admin` | Akses penuh (CRUD) katalog sparepart, kategori, pemasok, pesanan, transaksi, laporan, pengguna, dan matriks RBAC |
+| **Manajer / Owner** (`manager`) | `manajer` | `manajer@motora.id` | `ManajerMotora123!` | `/admin` | Tinjau/setujui/selesaikan pesanan, catat penjualan, lihat laporan & ekspor CSV, kelola pengguna dan matriks RBAC |
+| **Pelanggan / Member** (`member`) | `pelanggan` | `pelanggan@motora.id` | `MemberMotora123!` | `/` (Storefront) | Daftar/masuk member, CRUD daftar simpan (wishlist), dan CRUD pengajuan pesanan suku cadang |
 
-Migrasi baru (`0001_categories_images.sql`) diterapkan otomatis oleh server lokal saat pertama kali dijalankan setelah pembaruan ini. Untuk mengaktifkan autentikasi admin di lokal: `ADMIN_TOKEN=rahasia-kamu npm run dev`.
+## Fitur Utama
 
-## Struktur proyek
+1. **Katalog Sparepart & Galeri Foto (`/api/parts`, `/api/images`):** 80 SKU suku cadang lintas 10 kelompok sistem kendaraan dengan pencarian cepat, filter kecocokan motor, paginasi, dan manajemen foto.
+2. **Kelompok Kategori (`/api/categories`):** Tambah, ubah, dan hapus kategori dengan pemindahan produk otomatis.
+3. **Mitra Pemasok (`/api/suppliers`):** CRUD data distributor pemasok suku cadang.
+4. **Kelola Pesanan & Persetujuan (`/api/orders`):** Buat pesanan bengkel maupun tinjau pesanan storefront, cari & filter status, ubah item/jumlah, serta persetujuan (`pending` -> `approved` -> `completed` otomatis memotong stok dan mencatat transaksi penjualan).
+5. **Transaksi & Laporan (`/api/transactions`):** Pencatatan barang masuk, penjualan, riwayat mutasi, rekap per sparepart, dan ekspor CSV.
+6. **Manajemen Pengguna & Matriks RBAC (`/api/users`, `/api/roles`):** CRUD akun multi-role (hash PBKDF2-SHA256 + cookie sesi `HttpOnly`) serta pengaturan hak akses `Create`, `Read`, `Update`, `Delete` pada 9 modul secara dinamis.
 
-- `public/` berisi antarmuka, gaya tampilan, dan gambar ilustrasi.
-- `server/` berisi API inventaris dan data contoh.
-- `drizzle/` berisi skema dan migrasi database.
-- `scripts/` berisi server lokal dan proses pembuatan paket Worker.
+## Menjalankan di Lokal
 
-Perintah `npm run build` menghasilkan Worker di `dist/server/index.js`. Untuk deployment yang memakai Cloudflare D1, sediakan binding `DB` dan terapkan migrasi dalam urutan nama file. Database lokal terpisah dari database pada hosting.
+1. Pastikan **Node.js 22.13+** terpasang.
+2. Jalankan migrasi dan seed awal lokal bila database `.data/motora.db` belum ada:
+   ```bash
+   npm run seed:local
+   ```
+3. Jalankan server pengembangan lokal:
+   ```bash
+   npm start
+   ```
+   Buka **http://127.0.0.1:3000** (Storefront) atau **http://127.0.0.1:3000/admin** (Dashboard Admin).
+4. Jalankan pengujian otomatis:
+   ```bash
+   node --test
+   ```
 
-Panduan deployment Cloudflare, autentikasi admin, dan penyimpanan gambar R2: lihat [CLOUDFLARE_DEPLOY.md](CLOUDFLARE_DEPLOY.md).
+## Struktur Proyek
+
+- `public/` : Halaman storefront (`storefront.html`, `storefront.css`, `storefront.js`), dashboard admin (`index.html`, `style.css`, `operations.css`, `app.js`, `operations.js`), font, dan foto katalog (`/media/*.webp`).
+- `server/` : Router Worker (`dispatch.mjs`), REST API + Auth + RBAC (`api.mjs`), data seed (`seed.mjs`), dan tes otomatis (`api.test.mjs`, `rbac.test.mjs`).
+- `drizzle/` : Migrasi SQLite/D1 berurutan (`0000_inventory.sql`, `0001_categories_images.sql`, `0002_auth_rbac_member.sql`).
+- `scripts/` : Server lokal Node (`local.mjs`), utilitas DB lokal (`local-db.mjs`), seed (`seed-local.mjs`), dan bundler Worker (`build.mjs`).
+
+Panduan deployment Cloudflare Workers, Cloudflare D1, dan R2 tersedia di [CLOUDFLARE_DEPLOY.md](CLOUDFLARE_DEPLOY.md).

@@ -441,17 +441,12 @@
         ${isLogin ? `
           <label class="sf-modal-field">
             <span>Username atau Email</span>
-            <input name="identifier" required autocomplete="username" placeholder="pelanggan atau pelanggan@motora.id">
+            <input name="identifier" required autocomplete="username" placeholder="Masukkan username atau email">
           </label>
           <label class="sf-modal-field">
             <span>Kata Sandi</span>
             <input name="password" type="password" required autocomplete="current-password" placeholder="Masukkan kata sandi">
           </label>
-          <div class="sf-demo-card">
-            <strong>Akun Demo UAS (Role 3 — Pelanggan / Member):</strong><br>
-            Username: <code>pelanggan</code> · Sandi: <code>MemberMotora123!</code><br>
-            <button type="button" class="sf-mini-btn" id="fill-demo-member" style="margin-top:8px">Isi Otomatis Akun Demo Pelanggan</button>
-          </div>
         ` : `
           <label class="sf-modal-field">
             <span>Nama Lengkap</span>
@@ -480,11 +475,6 @@
     const form = memberDialogContent.querySelector('#sf-auth-form');
     const err = form.querySelector('.sf-modal-error');
     memberDialogContent.querySelector('#switch-auth-mode').onclick = () => openMemberAuthDialog(isLogin ? 'register' : 'login');
-    memberDialogContent.querySelector('#fill-demo-member')?.addEventListener('click', () => {
-      form.elements.identifier.value = 'pelanggan';
-      form.elements.password.value = 'MemberMotora123!';
-      err.textContent = '';
-    });
     form.onsubmit = async (event) => {
       event.preventDefault();
       const submit = form.querySelector('[type=submit]');

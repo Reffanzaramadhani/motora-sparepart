@@ -865,8 +865,22 @@ async function listOrders(db, actor) {
   return { orders };
 }
 async function createOrder(db, body, actor) {
+  const isStaff = actor.user.roleCode !== 'member';
+  const customerName = isStaff && Object.hasOwn(body, 'customerName') && String(body.customerName ?? '').trim()
+    ? stringField(body.customerName, 'Nama pelanggan', 100, true)
+    : actor.user.fullName;
   const motorInfo = stringField(body.motorInfo ?? '', 'Tipe & tahun motor', 160, true);
   const notes = stringField(body.notes ?? '', 'Catatan pesanan', 300);
+  const initialStatus = isStaff && Object.hasOwn(body, 'status')
+    ? stringField(body.status, 'Status pesanan', 30, true)
+    : 'pending';
+  if (!['pending', 'approved'].includes(initialStatus)) {
+    throw new InputError('Status awal pesanan hanya boleh Menunggu atau Disetujui.');
+  }
+  const reviewNote = isStaff && Object.hasOwn(body, 'reviewNote')
+    ? stringField(body.reviewNote ?? '', 'Catatan persetujuan', 300)
+    : '';
+  const reviewedBy = initialStatus === 'approved' ? actor.user.fullName : '';
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) {
     throw new InputError('Pilih 1 sampai 20 item sparepart.');
   }
@@ -892,9 +906,9 @@ async function createOrder(db, body, actor) {
   const orderCode = 'ORD-' + new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + randomHex(2).toUpperCase();
   const statements = [
     db.prepare(
-      `INSERT INTO member_orders(id, orderCode, userId, customerName, motorInfo, notes, status, total)
-       VALUES(?,?,?,?,?,?,'pending',?)`
-    ).bind(id, orderCode, actor.user.id, actor.user.fullName, motorInfo, notes, total)
+      `INSERT INTO member_orders(id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total)
+       VALUES(?,?,?,?,?,?,?,?,?,?)`
+    ).bind(id, orderCode, actor.user.id, customerName, motorInfo, notes, initialStatus, reviewedBy, reviewNote, total)
   ];
   for (const item of resolved) {
     statements.push(
@@ -940,27 +954,74 @@ async function updateOrder(db, id, body, actor) {
     return { ok: true, id };
   }
 
-  // Persetujuan oleh Manajer/Owner atau Admin
+  // Pengaturan & persetujuan penuh oleh Manajer/Owner atau Admin
   const allowedStatuses = ['pending', 'approved', 'rejected', 'completed', 'cancelled'];
   const nextStatus = Object.hasOwn(body, 'status') ? stringField(body.status, 'Status pesanan', 30, true) : order.status;
   if (!allowedStatuses.includes(nextStatus)) throw new InputError('Status pesanan tidak valid.');
+  const customerName = Object.hasOwn(body, 'customerName') ? stringField(body.customerName, 'Nama pelanggan', 100, true) : order.customerName;
+  const motorInfo = Object.hasOwn(body, 'motorInfo') ? stringField(body.motorInfo, 'Tipe & tahun motor', 160, true) : order.motorInfo;
+  const notes = Object.hasOwn(body, 'notes') ? stringField(body.notes ?? '', 'Catatan pesanan', 300) : order.notes;
   const reviewNote = Object.hasOwn(body, 'reviewNote') ? stringField(body.reviewNote ?? '', 'Catatan persetujuan', 300) : order.reviewNote;
 
-  const statements = [
+  const statements = [];
+  let total = order.total;
+  let effectiveItems = null;
+
+  if (Object.hasOwn(body, 'items')) {
+    if (order.status === 'completed') {
+      throw new InputError('Item pada pesanan yang sudah selesai tidak dapat diubah lagi.', 409);
+    }
+    if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) {
+      throw new InputError('Pilih 1 sampai 20 item sparepart.');
+    }
+    const normalizedItems = body.items.map(line => ({
+      partId: stringField(line?.partId, 'Sparepart', 100, true),
+      quantity: integer(line?.quantity, 'Jumlah', 1, 1000)
+    }));
+    if (new Set(normalizedItems.map(i => i.partId)).size !== normalizedItems.length) {
+      throw new InputError('Gabungkan item sparepart yang sama.');
+    }
+    total = 0;
+    effectiveItems = [];
+    for (const line of normalizedItems) {
+      const part = await db.prepare('SELECT id, code, name, price, stock, active FROM parts WHERE id = ?').bind(line.partId).first();
+      if (!part || !part.active) throw new InputError('Sparepart tidak tersedia.', 404);
+      if (line.quantity > part.stock) {
+        throw new InputError(`Stok ${part.name} tidak mencukupi (tersedia ${part.stock} unit).`, 409);
+      }
+      total += part.price * line.quantity;
+      effectiveItems.push({ partId: part.id, code: part.code, name: part.name, quantity: line.quantity, unitPrice: part.price });
+    }
+    statements.push(db.prepare('DELETE FROM member_order_items WHERE orderId = ?').bind(id));
+    for (const item of effectiveItems) {
+      statements.push(
+        db.prepare(
+          'INSERT INTO member_order_items(id, orderId, partId, code, name, quantity, unitPrice) VALUES(?,?,?,?,?,?,?)'
+        ).bind('ori-' + crypto.randomUUID(), id, item.partId, item.code, item.name, item.quantity, item.unitPrice)
+      );
+    }
+  }
+
+  statements.push(
     db.prepare(
-      'UPDATE member_orders SET status = ?, reviewedBy = ?, reviewNote = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?'
-    ).bind(nextStatus, actor.user.fullName, reviewNote, id)
-  ];
+      'UPDATE member_orders SET customerName = ?, motorInfo = ?, notes = ?, total = ?, status = ?, reviewedBy = ?, reviewNote = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?'
+    ).bind(customerName, motorInfo, notes, total, nextStatus, actor.user.fullName, reviewNote, id)
+  );
 
   // Jika pesanan diselesaikan ('completed') dari status selain 'completed', catat sebagai transaksi penjualan dan kurangi stok.
   if (nextStatus === 'completed' && order.status !== 'completed') {
-    const itemsRes = await db.prepare('SELECT * FROM member_order_items WHERE orderId = ?').bind(id).all();
-    const orderItems = itemsRes?.results || [];
+    const orderItems = effectiveItems || (await db.prepare('SELECT * FROM member_order_items WHERE orderId = ?').bind(id).all())?.results || [];
+    for (const item of orderItems) {
+      const part = await db.prepare('SELECT name, stock FROM parts WHERE id = ?').bind(item.partId).first();
+      if (!part || item.quantity > part.stock) {
+        throw new InputError(`Stok ${item.name} tidak mencukupi untuk menyelesaikan pesanan (tersedia ${part?.stock ?? 0} unit).`, 409);
+      }
+    }
     const txId = 'SALE-' + order.orderCode;
     const txDate = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     statements.push(
       db.prepare('INSERT OR IGNORE INTO transactions(id, type, date, party, signature) VALUES(?,?,?,?,?)')
-        .bind(txId, 'sale', txDate, order.customerName, 'order:' + order.id)
+        .bind(txId, 'sale', txDate, customerName, 'order:' + order.id)
     );
     for (const item of orderItems) {
       statements.push(
@@ -971,7 +1032,7 @@ async function updateOrder(db, id, body, actor) {
     }
   }
   await db.batch(statements);
-  return { ok: true, id, status: nextStatus };
+  return { ok: true, id, status: nextStatus, total };
 }
 async function deleteOrder(db, id, actor) {
   const order = await db.prepare('SELECT * FROM member_orders WHERE id = ?').bind(id).first();

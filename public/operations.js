@@ -106,39 +106,24 @@
   function renderLogin(container, reason = '') {
     container.innerHTML =
       '<section class="op-auth-wrap" aria-labelledby="login-heading">' +
-      '<div class="section-label">Autentikasi Sistem RBAC</div>' +
+      '<div class="section-label">Autentikasi</div>' +
       '<h1 id="login-heading">Masuk Dashboard Motora</h1>' +
-      '<p class="op-auth-lead">' + escape(reason || 'Masuk menggunakan akun Administrator atau Manajer/Owner untuk mengelola inventaris, persetujuan pesanan, pengguna, dan matriks RBAC.') + '</p>' +
+      (reason ? '<p class="op-auth-lead">' + escape(reason) + '</p>' : '') +
       '<form id="admin-login-form">' +
       '<div class="op-fields">' +
-      field('Username atau Email', input('identifier', '', 'required autocomplete="username" placeholder="admin atau manajer"'), true) +
+      field('Username atau Email', input('identifier', '', 'required autocomplete="username" placeholder="Masukkan username atau email"'), true) +
       field('Kata Sandi', input('password', '', 'type="password" required autocomplete="current-password" placeholder="Masukkan kata sandi"'), true) +
       '</div>' +
       '<p class="op-error" role="alert"></p>' +
       '<div class="op-actions" style="justify-content:space-between;margin-top:18px">' +
-      '<a class="op-button" href="/">Ke Storefront Pelanggan</a>' +
-      '<button type="submit" class="op-button op-primary">Masuk Sekarang</button>' +
+      '<a class="op-button" href="/">Ke Storefront</a>' +
+      '<button type="submit" class="op-button op-primary">Masuk</button>' +
       '</div>' +
       '</form>' +
-      '<div class="op-demo-box">' +
-      '<span class="op-demo-title">Akun Demo UAS (Klik untuk isi otomatis)</span>' +
-      '<div class="op-demo-grid">' +
-      '<button type="button" class="op-demo-btn" data-demo-user="admin" data-demo-pass="AdminMotora123!"><span><strong>Role 1: Administrator</strong><br><code>admin</code> / <code>AdminMotora123!</code></span><span class="op-role-pill">Admin</span></button>' +
-      '<button type="button" class="op-demo-btn" data-demo-user="manajer" data-demo-pass="ManajerMotora123!"><span><strong>Role 2: Manajer / Owner</strong><br><code>manajer</code> / <code>ManajerMotora123!</code></span><span class="op-role-pill manager">Manajer</span></button>' +
-      '</div>' +
-      '<p class="op-hint" style="margin:10px 0 0">Untuk menguji <strong>Role 3: Pelanggan / Member</strong> (<code>pelanggan</code> / <code>MemberMotora123!</code>), buka halaman <a href="/">Storefront Pelanggan</a>.</p>' +
-      '</div>' +
       '</section>';
 
     const form = container.querySelector('#admin-login-form');
     const err = form.querySelector('.op-error');
-    for (const btn of container.querySelectorAll('[data-demo-user]')) {
-      btn.onclick = () => {
-        form.elements.identifier.value = btn.dataset.demoUser;
-        form.elements.password.value = btn.dataset.demoPass;
-        err.textContent = '';
-      };
-    }
     form.onsubmit = async event => {
       event.preventDefault();
       const submit = form.querySelector('[type=submit]');
@@ -361,7 +346,7 @@
     const categories = app().state.categories || [];
     const counts = categoryCounts();
     container.innerHTML =
-      '<section class="op-page"><div class="op-pagehead"><div><h1>Kelola Kategori</h1><p class="op-hint">CRUD kelompok sistem sparepart motor. Perubahan nama otomatis menyelaraskan seluruh produk terkait.</p></div>' +
+      '<section class="op-page"><div class="op-pagehead"><h1>Kelola Kategori</h1>' +
       (can('categories', 'create') ? '<button type="button" class="op-button op-primary" data-new-cat>+ Tambah Kategori</button>' : '') +
       '</div>' +
       table(['Nama Kategori', 'Deskripsi', 'Jumlah Produk', 'Aksi'], categories.map(cat => [
@@ -531,7 +516,7 @@
       if (tx.type === 'in') intakeCounts.set(tx.party, (intakeCounts.get(tx.party) || 0) + 1);
     }
     container.innerHTML =
-      '<section class="op-page"><div class="op-pagehead"><div><h1>Data Pemasok</h1><p class="op-hint">Kelola mitra distributor pemasok suku cadang bengkel (Create, Read, Update, Delete).</p></div>' +
+      '<section class="op-page"><div class="op-pagehead"><h1>Data Pemasok</h1>' +
       (can('suppliers', 'create') ? '<button type="button" class="op-button op-primary" data-new-sup>+ Tambah Pemasok</button>' : '') +
       '</div>' +
       table(['Nama Pemasok', 'Kontak & Alamat', 'Riwayat Barang Masuk', 'Aksi'], suppliers.map(sup => [
@@ -551,7 +536,7 @@
     });
   }
 
-  /* Pesanan Pelanggan & Persetujuan (Manajer/Owner & Admin) */
+  /* Pengelolaan & Persetujuan Pesanan Pelanggan (Create, Read, Update, Delete + Quick Status) */
   const orderStatusLabel = {
     pending: 'Menunggu Persetujuan',
     approved: 'Disetujui',
@@ -559,93 +544,275 @@
     rejected: 'Ditolak',
     cancelled: 'Dibatalkan'
   };
+  let orderFilter = { query: '', status: '' };
+
   async function renderOrders(container) {
     if (!can('orders', 'read')) {
       container.innerHTML = '<section class="op-page"><p class="op-empty">Role Anda tidak memiliki izin melihat Pesanan Pelanggan.</p></section>';
       return;
     }
-    container.innerHTML = '<section class="op-page"><div class="op-pagehead"><div><h1>Pesanan &amp; Persetujuan</h1><p class="op-hint">Tinjau dan setujui pengajuan reservasi suku cadang dari Pelanggan/Member storefront.</p></div></div><p class="load">Memuat pesanan pelanggan...</p></section>';
+    container.innerHTML = '<section class="op-page"><div class="op-pagehead"><h1>Kelola Pesanan</h1></div><p class="load">Memuat pesanan pelanggan...</p></section>';
     try {
       const res = await api('/api/orders');
       if (!res.ok) throw await failMessage(res);
       const { orders } = await res.json();
-      const pendingCount = orders.filter(o => o.status === 'pending').length;
-      const approvedCount = orders.filter(o => o.status === 'approved' || o.status === 'completed').length;
-      const totalVal = orders.filter(o => o.status !== 'rejected' && o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
 
-      container.innerHTML =
-        '<section class="op-page"><div class="op-pagehead"><div><h1>Pesanan &amp; Persetujuan</h1><p class="op-hint">Persetujuan pesanan oleh Manajer/Owner atau Administrator. Menyelesaikan pesanan otomatis mencatat transaksi penjualan dan memotong stok.</p></div></div>' +
-        '<div class="op-metrics" style="margin-bottom:24px">' +
-        '<div><span>Menunggu Persetujuan</span><strong>' + number(pendingCount) + '</strong></div>' +
-        '<div><span>Disetujui / Selesai</span><strong>' + number(approvedCount) + '</strong></div>' +
-        '<div><span>Nilai Pesanan Aktif</span><strong>' + escape(rupiah(totalVal)) + '</strong></div>' +
-        '</div>' +
-        table(['Kode Pesanan', 'Pelanggan', 'Kendaraan', 'Item', 'Total', 'Status', 'Peninjau', 'Aksi'], orders.map(ord => [
-          '<code>' + escape(ord.orderCode) + '</code>',
-          '<strong>' + escape(ord.customerName) + '</strong>',
-          escape(ord.motorInfo || '-'),
-          ord.items.map(i => escape(i.name) + ' (' + i.quantity + 'x)').join(', '),
-          escape(rupiah(ord.total)),
-          '<span class="op-status-pill ' + escape(ord.status) + '">' + escape(orderStatusLabel[ord.status] || ord.status) + '</span>',
-          escape(ord.reviewedBy || '-'),
-          (can('orders', 'update') ? '<button type="button" class="op-link" data-review-ord="' + escape(ord.id) + '">Tinjau / Setujui</button> ' : '') +
-          (can('orders', 'delete') ? '<button type="button" class="op-link" data-del-ord="' + escape(ord.id) + '">Hapus</button>' : '')
-        ]), 'Belum ada pesanan pelanggan.') +
-        '</section>';
+      function drawOrders() {
+        const pendingCount = orders.filter(o => o.status === 'pending').length;
+        const approvedCount = orders.filter(o => o.status === 'approved').length;
+        const completedCount = orders.filter(o => o.status === 'completed').length;
+        const totalVal = orders.filter(o => o.status !== 'rejected' && o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
 
-      container.querySelectorAll('[data-review-ord]').forEach(btn => {
-        btn.onclick = () => openOrderReview(orders.find(o => o.id === btn.dataset.reviewOrd), () => renderOrders(container));
-      });
-      container.querySelectorAll('[data-del-ord]').forEach(btn => {
-        btn.onclick = async () => {
-          const ord = orders.find(o => o.id === btn.dataset.delOrd);
-          if (!ord) return;
-          const el = dialog('Hapus Pesanan ' + ord.orderCode + '?',
-            '<div class="op-content"><p class="op-warning">Pesanan <strong>' + escape(ord.orderCode) + '</strong> milik ' + escape(ord.customerName) + ' akan dihapus permanen.</p><p class="op-error" role="alert"></p><div class="op-actions">' + button('Batal', 'cancel') + '<button type="button" class="op-button op-danger" data-op="confirm">Hapus Pesanan</button></div></div>');
-          el.querySelector('[data-op=cancel]').onclick = () => el.close();
-          el.querySelector('[data-op=confirm]').onclick = async e => {
-            e.currentTarget.disabled = true;
+        const q = orderFilter.query.trim().toLowerCase();
+        const filtered = orders.filter(o => {
+          if (orderFilter.status && o.status !== orderFilter.status) return false;
+          if (!q) return true;
+          const hay = [
+            o.orderCode,
+            o.customerName,
+            o.motorInfo,
+            o.notes,
+            o.reviewedBy,
+            ...(o.items || []).map(i => i.code + ' ' + i.name)
+          ].join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+
+        const rows = filtered.map(ord => {
+          const itemLines = (ord.items || []).map(i =>
+            '<div><code>' + escape(i.code) + '</code> ' + escape(i.name) + ' <strong>(' + number(i.quantity) + 'x)</strong></div>'
+          ).join('');
+          const quickButtons = [];
+          if (can('orders', 'update') && ord.status === 'pending') {
+            quickButtons.push('<button type="button" class="op-mini-btn op-mini-primary" data-quick-status="approved" data-ord-id="' + escape(ord.id) + '">Setujui</button>');
+          }
+          if (can('orders', 'update') && ord.status === 'approved') {
+            quickButtons.push('<button type="button" class="op-mini-btn op-mini-ok" data-quick-status="completed" data-ord-id="' + escape(ord.id) + '">Selesaikan</button>');
+          }
+          if (can('orders', 'update')) {
+            quickButtons.push('<button type="button" class="op-mini-btn" data-edit-ord="' + escape(ord.id) + '">Atur</button>');
+          }
+          if (can('orders', 'delete')) {
+            quickButtons.push('<button type="button" class="op-mini-btn op-mini-danger" data-del-ord="' + escape(ord.id) + '">Hapus</button>');
+          }
+          return [
+            '<code>' + escape(ord.orderCode) + '</code>' +
+              (ord.createdAt ? '<div class="op-cell-sub">' + escape(String(ord.createdAt).slice(0, 10)) + '</div>' : ''),
+            '<div class="op-cell-wrap"><strong>' + escape(ord.customerName) + '</strong><div class="op-cell-sub">' + escape(ord.motorInfo || '-') + '</div></div>',
+            '<div class="op-cell-wrap">' + (itemLines || '-') + '</div>',
+            '<strong>' + escape(rupiah(ord.total)) + '</strong>',
+            '<div><span class="op-status-pill ' + escape(ord.status) + '">' + escape(orderStatusLabel[ord.status] || ord.status) + '</span>' +
+              (ord.reviewedBy ? '<div class="op-cell-sub">Oleh: ' + escape(ord.reviewedBy) + '</div>' : '') + '</div>',
+            '<div class="op-row-actions">' + (quickButtons.join('') || '-') + '</div>'
+          ];
+        });
+
+        container.innerHTML =
+          '<section class="op-page"><div class="op-pagehead"><h1>Kelola Pesanan</h1>' +
+          (can('orders', 'create') ? '<button type="button" class="op-button op-primary" data-new-ord>+ Buat Pesanan</button>' : '') +
+          '</div>' +
+          '<div class="op-metrics op-metrics-4" style="margin-bottom:20px">' +
+          '<div><span>Menunggu</span><strong>' + number(pendingCount) + '</strong></div>' +
+          '<div><span>Disetujui</span><strong>' + number(approvedCount) + '</strong></div>' +
+          '<div><span>Selesai</span><strong>' + number(completedCount) + '</strong></div>' +
+          '<div><span>Nilai Pesanan Aktif</span><strong>' + escape(rupiah(totalVal)) + '</strong></div>' +
+          '</div>' +
+          '<div class="op-filters">' +
+          field('Cari Pesanan', input('orderSearch', orderFilter.query, 'id="order-search" placeholder="Kode ORD, nama pelanggan, motor, atau part..."')) +
+          field('Filter Status', '<select id="order-status-filter">' +
+            [['', 'Semua Status'], ['pending', 'Menunggu Persetujuan'], ['approved', 'Disetujui'], ['completed', 'Selesai (Stok Keluar)'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan']]
+              .map(([v, l]) => option(v, l, orderFilter.status)).join('') +
+            '</select>') +
+          ((orderFilter.query || orderFilter.status) ? '<button type="button" class="op-button" id="order-filter-reset">Reset</button>' : '') +
+          '<span class="op-filter-count">' + number(filtered.length) + ' dari ' + number(orders.length) + ' pesanan</span>' +
+          '</div>' +
+          table(['Kode', 'Pelanggan & Motor', 'Daftar Sparepart', 'Total', 'Status', 'Aksi'], rows, 'Tidak ada pesanan yang cocok dengan filter.') +
+          '</section>';
+
+        const searchEl = container.querySelector('#order-search');
+        if (searchEl) {
+          searchEl.oninput = e => {
+            orderFilter.query = e.target.value;
+            const pos = e.target.selectionStart;
+            drawOrders();
+            const nextInput = container.querySelector('#order-search');
+            if (nextInput) { nextInput.focus(); nextInput.setSelectionRange(pos, pos); }
+          };
+        }
+        container.querySelector('#order-status-filter')?.addEventListener('change', e => {
+          orderFilter.status = e.target.value;
+          drawOrders();
+        });
+        container.querySelector('#order-filter-reset')?.addEventListener('click', () => {
+          orderFilter = { query: '', status: '' };
+          drawOrders();
+        });
+        container.querySelector('[data-new-ord]')?.addEventListener('click', () => openOrderForm(null, () => renderOrders(container)));
+        container.querySelectorAll('[data-edit-ord]').forEach(btn => {
+          btn.onclick = () => openOrderForm(orders.find(o => o.id === btn.dataset.editOrd), () => renderOrders(container));
+        });
+        container.querySelectorAll('[data-quick-status]').forEach(btn => {
+          btn.onclick = async () => {
+            const ord = orders.find(o => o.id === btn.dataset.ordId);
+            const nextStatus = btn.dataset.quickStatus;
+            if (!ord) return;
+            btn.disabled = true;
             try {
-              const r = await api('/api/orders/' + encodeURIComponent(ord.id), { method: 'DELETE' });
+              const r = await api('/api/orders/' + encodeURIComponent(ord.id), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  status: nextStatus,
+                  reviewNote: ord.reviewNote || (nextStatus === 'approved' ? 'Disetujui dan barang disiapkan.' : 'Pesanan selesai diserahkan dan stok dipotong.')
+                })
+              });
               if (!r.ok) throw await failMessage(r);
-              el.close();
-              app().toast('Pesanan dihapus.');
+              if (nextStatus === 'completed') await app().refresh();
+              app().toast(nextStatus === 'approved' ? 'Pesanan ' + ord.orderCode + ' disetujui.' : 'Pesanan ' + ord.orderCode + ' selesai & stok dipotong.');
               renderOrders(container);
             } catch (err) {
-              el.querySelector('.op-error').textContent = err.message;
-              e.currentTarget.disabled = false;
+              app().toast(err.message);
+              btn.disabled = false;
             }
           };
-        };
-      });
+        });
+        container.querySelectorAll('[data-del-ord]').forEach(btn => {
+          btn.onclick = async () => {
+            const ord = orders.find(o => o.id === btn.dataset.delOrd);
+            if (!ord) return;
+            const el = dialog('Hapus Pesanan ' + ord.orderCode + '?',
+              '<div class="op-content"><p class="op-warning">Pesanan <strong>' + escape(ord.orderCode) + '</strong> milik ' + escape(ord.customerName) + ' akan dihapus permanen.</p><p class="op-error" role="alert"></p><div class="op-actions">' + button('Batal', 'cancel') + '<button type="button" class="op-button op-danger" data-op="confirm">Hapus Pesanan</button></div></div>');
+            el.querySelector('[data-op=cancel]').onclick = () => el.close();
+            el.querySelector('[data-op=confirm]').onclick = async e => {
+              e.currentTarget.disabled = true;
+              try {
+                const r = await api('/api/orders/' + encodeURIComponent(ord.id), { method: 'DELETE' });
+                if (!r.ok) throw await failMessage(r);
+                el.close();
+                app().toast('Pesanan dihapus.');
+                renderOrders(container);
+              } catch (err) {
+                el.querySelector('.op-error').textContent = err.message;
+                e.currentTarget.disabled = false;
+              }
+            };
+          };
+        });
+      }
+
+      drawOrders();
     } catch (failure) {
       container.innerHTML = '<section class="op-page"><p class="op-error">' + escape(failure.message) + '</p></section>';
     }
   }
 
-  function openOrderReview(order, onDone) {
-    if (!order) return;
-    const itemRows = order.items.map(i => [escape(i.code), escape(i.name), number(i.quantity) + ' unit', escape(rupiah(i.unitPrice * i.quantity))]);
+  function openOrderForm(order, onDone) {
+    const isEdit = Boolean(order);
+    const isLockedItems = isEdit && order.status === 'completed';
+    const availableParts = parts().filter(p => p.active !== false && p.stock > 0);
+    const statusOptions = isEdit
+      ? [['pending', 'Menunggu Persetujuan'], ['approved', 'Disetujui (Siapkan Barang)'], ['completed', 'Selesai & Serahkan (Potong Stok)'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan']]
+      : [['pending', 'Menunggu Persetujuan'], ['approved', 'Langsung Disetujui (Siapkan Barang)']];
+
     const body =
-      '<dl class="op-definition" style="margin-bottom:16px">' +
-      '<div><dt>Kode Pesanan</dt><dd><code>' + escape(order.orderCode) + '</code></dd></div>' +
-      '<div><dt>Pelanggan</dt><dd>' + escape(order.customerName) + '</dd></div>' +
-      '<div><dt>Kendaraan</dt><dd>' + escape(order.motorInfo) + '</dd></div>' +
-      '<div><dt>Catatan Pelanggan</dt><dd>' + escape(order.notes || '-') + '</dd></div>' +
-      '</dl>' +
-      table(['Kode', 'Sparepart', 'Jumlah', 'Subtotal'], itemRows, 'Tidak ada item.') +
+      '<div class="op-fields">' +
+      field('Nama Pelanggan', input('customerName', order?.customerName ?? '', 'required maxlength="100" placeholder="Contoh: Andi Pratama"')) +
+      field('Tipe & Tahun Motor', input('motorInfo', order?.motorInfo ?? '', 'required maxlength="160" placeholder="Contoh: Honda Vario 125 eSP 2022"')) +
+      field('Catatan Pelanggan', input('notes', order?.notes ?? '', 'maxlength="300" placeholder="Contoh: Ambil sore atau pasang di bengkel"'), true) +
+      '</div>' +
+      (isLockedItems
+        ? '<div style="margin-top:16px"><p class="op-hint" style="margin:0 0 8px">Item pesanan yang sudah selesai tidak dapat diubah karena stok sudah dicatat keluar.</p>' +
+          table(['Kode', 'Sparepart', 'Jumlah', 'Subtotal'], (order.items || []).map(i => [escape(i.code), escape(i.name), number(i.quantity) + ' unit', escape(rupiah(i.unitPrice * i.quantity))]), 'Tidak ada item.') +
+          '</div>'
+        : '<div data-ord-lines></div><div class="op-addline"><button type="button" class="op-button" data-ord-add>+ Tambah Item Sparepart</button></div>') +
+      '<div class="op-total"><span>Total Pesanan</span><strong data-ord-total>' + escape(rupiah(order?.total || 0)) + '</strong></div>' +
       '<div class="op-fields" style="margin-top:16px">' +
-      field('Keputusan Status Persetujuan', '<select name="status">' +
-        [['pending', 'Menunggu Persetujuan'], ['approved', 'Disetujui (Siapkan Barang)'], ['completed', 'Selesai & Serahkan (Potong Stok)'], ['rejected', 'Ditolak']].map(([v, l]) => option(v, l, order.status)).join('') +
-        '</select>', true) +
-      field('Catatan Peninjau / Manajer', input('reviewNote', order.reviewNote || '', 'maxlength="300" placeholder="Contoh: Disetujui, barang disiapkan di rak depan"'), true) +
+      field('Status Pesanan', '<select name="status">' + statusOptions.map(([v, l]) => option(v, l, order?.status || 'pending')).join('') + '</select>', true) +
+      field('Catatan Peninjau / Admin', input('reviewNote', order?.reviewNote ?? '', 'maxlength="300" placeholder="Contoh: Barang sudah disiapkan di meja kasir"'), true) +
       '</div>';
-    const el = dialog('Tinjau Pesanan ' + order.orderCode, formMarkup(body, 'Simpan Keputusan'));
-    bindSave(el, values => ({
-      url: '/api/orders/' + encodeURIComponent(order.id),
-      method: 'PATCH',
-      payload: { status: values.get('status'), reviewNote: String(values.get('reviewNote') || '').trim() }
-    }), 'Status persetujuan pesanan diperbarui.', onDone);
+
+    const el = dialog(isEdit ? 'Atur Pesanan ' + order.orderCode : 'Buat Pesanan Baru', formMarkup(body, isEdit ? 'Simpan Pengaturan' : 'Buat Pesanan'));
+    const linesWrap = el.querySelector('[data-ord-lines]');
+    const totalEl = el.querySelector('[data-ord-total]');
+
+    function calcOrderTotal() {
+      if (!linesWrap) return;
+      let sum = 0;
+      const rows = linesWrap.querySelectorAll('.op-line');
+      rows.forEach((row, idx) => {
+        row.querySelector('[data-line-idx]').textContent = 'Item #' + (idx + 1);
+        const rm = row.querySelector('[data-ord-rm]');
+        if (rm) rm.hidden = rows.length <= 1;
+        const sel = row.querySelector('[name=itemPart]');
+        const qtyEl = row.querySelector('[name=itemQty]');
+        const infoEl = row.querySelector('.op-available');
+        const p = parts().find(x => String(x.id) === String(sel.value));
+        const qty = Math.max(1, Number(qtyEl.value || 1));
+        if (p) {
+          qtyEl.max = Math.max(1, p.stock);
+          sum += p.price * qty;
+          infoEl.textContent = 'Stok tersedia: ' + number(p.stock) + ' unit · Subtotal: ' + rupiah(p.price * qty);
+        } else {
+          infoEl.textContent = '';
+        }
+      });
+      totalEl.textContent = rupiah(sum);
+    }
+
+    function addOrderLine(initialPartId = '', initialQty = 1) {
+      if (!linesWrap) return;
+      const partPool = availableParts.length ? availableParts : parts();
+      const chosenId = initialPartId || partPool[0]?.id || '';
+      const opts = partPool.map(p => option(p.id, p.code + ' · ' + p.name + ' (' + rupiah(p.price) + ' | Stok ' + p.stock + ')', chosenId)).join('');
+      const div = document.createElement('div');
+      div.className = 'op-line';
+      div.innerHTML =
+        '<div class="op-line-head"><span data-line-idx>Item</span><button type="button" class="op-remove" data-ord-rm>Hapus</button></div>' +
+        '<div class="op-fields">' +
+        field('Sparepart', '<select name="itemPart" required>' + opts + '</select>') +
+        field('Jumlah Unit', input('itemQty', initialQty, 'type="number" required min="1" max="1000"')) +
+        '</div>' +
+        '<span class="op-available"></span>';
+      div.querySelector('[data-ord-rm]').onclick = () => { div.remove(); calcOrderTotal(); };
+      div.addEventListener('change', calcOrderTotal);
+      div.addEventListener('input', calcOrderTotal);
+      linesWrap.append(div);
+      calcOrderTotal();
+    }
+
+    if (linesWrap) {
+      if (isEdit && order.items?.length) {
+        order.items.forEach(item => addOrderLine(item.partId, item.quantity));
+      } else {
+        addOrderLine();
+      }
+      el.querySelector('[data-ord-add]').onclick = () => addOrderLine();
+    }
+
+    bindSave(el, values => {
+      const payload = {
+        customerName: String(values.get('customerName') || '').trim(),
+        motorInfo: String(values.get('motorInfo') || '').trim(),
+        notes: String(values.get('notes') || '').trim(),
+        status: values.get('status'),
+        reviewNote: String(values.get('reviewNote') || '').trim()
+      };
+      if (linesWrap) {
+        const items = [...linesWrap.querySelectorAll('.op-line')].map(row => ({
+          partId: row.querySelector('[name=itemPart]').value,
+          quantity: Number(row.querySelector('[name=itemQty]').value)
+        }));
+        payload.items = items;
+      }
+      return {
+        url: isEdit ? '/api/orders/' + encodeURIComponent(order.id) : '/api/orders',
+        method: isEdit ? 'PATCH' : 'POST',
+        payload
+      };
+    }, isEdit ? 'Pengaturan pesanan diperbarui.' : 'Pesanan baru berhasil dibuat.', async () => {
+      await app().refresh();
+      if (onDone) onDone();
+    });
   }
 
   /* CRUD Pengguna (Users) */
@@ -672,7 +839,7 @@
       const roles = rolesData.roles;
 
       container.innerHTML =
-        '<section class="op-page"><div class="op-pagehead"><div><h1>Manajemen Pengguna</h1><p class="op-hint">CRUD akun pengguna lintas role (Administrator, Manajer/Owner, Pelanggan/Member) dengan kata sandi terenkripsi PBKDF2-SHA256.</p></div>' +
+        '<section class="op-page"><div class="op-pagehead"><h1>Manajemen Pengguna</h1>' +
         (can('users', 'create') ? '<button type="button" class="op-button op-primary" data-new-user>+ Tambah Pengguna</button>' : '') +
         '</div>' +
         table(['Nama Lengkap', 'Username', 'Email', 'Role RBAC', 'Status', 'Aksi'], users.map(u => [
@@ -770,7 +937,7 @@
 
       container.innerHTML =
         '<section class="op-page">' +
-        '<div class="op-pagehead"><div><h1>Pengelolaan RBAC</h1><p class="op-hint">Role-Based Access Control: kelola daftar role dan atur hak akses Create, Read, Update, Delete per modul secara dinamis.</p></div>' +
+        '<div class="op-pagehead"><h1>Pengelolaan RBAC</h1>' +
         (can('rbac', 'create') ? '<button type="button" class="op-button op-primary" data-new-role>+ Tambah Role Baru</button>' : '') +
         '</div>' +
         '<div class="op-rbac-layout">' +

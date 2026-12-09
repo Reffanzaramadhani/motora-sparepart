@@ -176,6 +176,36 @@ test('3-Role authentication, dynamic RBAC matrix, and 6 CRUD modules work end-to
     }), { DB: db });
     assert.equal(stafCreateSupAfterRevoke.status, 403);
 
+    // Admin buat pesanan manual (walk-in) + edit item & detail + hapus
+    const adminOrderCreate = await handleApi(apiReq('/api/orders', {
+      method: 'POST',
+      token: admin.token,
+      body: {
+        customerName: 'Andi Bengkel',
+        motorInfo: 'Yamaha NMAX 155 2023',
+        notes: 'Ambil jam 16:00',
+        status: 'approved',
+        items: [{ partId: 'mp-001', quantity: 1 }]
+      }
+    }), { DB: db });
+    assert.equal(adminOrderCreate.status, 201);
+    const adminOrderId = (await adminOrderCreate.json()).id;
+
+    const adminOrderUpdate = await handleApi(apiReq('/api/orders/' + adminOrderId, {
+      method: 'PATCH',
+      token: admin.token,
+      body: {
+        customerName: 'Andi Pratama',
+        motorInfo: 'Yamaha NMAX Connected 2023',
+        items: [{ partId: 'mp-001', quantity: 2 }],
+        status: 'approved',
+        reviewNote: 'Tambah 1 unit sesuai permintaan'
+      }
+    }), { DB: db });
+    assert.equal(adminOrderUpdate.status, 200);
+    assert.equal((await adminOrderUpdate.json()).status, 'approved');
+    assert.equal((await handleApi(apiReq('/api/orders/' + adminOrderId, { method: 'DELETE', token: admin.token }), { DB: db })).status, 200);
+
     // Bersihkan user & role kustom + hapus wishlist
     assert.equal((await handleApi(apiReq('/api/users/' + newUserId, { method: 'DELETE', token: admin.token }), { DB: db })).status, 200);
     assert.equal((await handleApi(apiReq('/api/roles/' + customRoleId, { method: 'DELETE', token: admin.token }), { DB: db })).status, 200);
