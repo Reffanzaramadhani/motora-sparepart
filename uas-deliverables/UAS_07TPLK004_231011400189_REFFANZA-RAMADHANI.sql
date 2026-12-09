@@ -1,7 +1,7 @@
 -- ============================================================================
--- DUMP DATABASE: MOTORA SPAREPART (KATALOG, INVENTARIS, 3 ROLE & RBAC)
+-- DUMP DATABASE: MOTORA SPAREPART (E-COMMERCE, INVENTARIS, 3 ROLE & RBAC)
 -- Penulis       : Reffanza Ramadhani (07TPLK004 / 231011400189)
--- Hosting Live  : https://motora.reffanzaramadhani344.workers.dev/
+-- Hosting Live  : https://motora-sparepart.pages.dev/
 -- Mesin DB      : Cloudflare D1 / SQLite 3
 -- ============================================================================
 
@@ -396,11 +396,11 @@ CREATE TABLE member_orders (
   total INTEGER NOT NULL DEFAULT 0 CHECK(total >= 0),
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+, deliveryMethod TEXT NOT NULL DEFAULT 'pickup', shippingAddress TEXT NOT NULL DEFAULT '', shippingFee INTEGER NOT NULL DEFAULT 0, paymentMethod TEXT NOT NULL DEFAULT 'transfer_bca', paymentStatus TEXT NOT NULL DEFAULT 'unpaid', paymentProof TEXT NOT NULL DEFAULT '', paymentAmount INTEGER NOT NULL DEFAULT 0, paidAt TEXT NOT NULL DEFAULT '');
 
 -- Data Awal Tabel: `member_orders` (2 baris)
-INSERT INTO member_orders (id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total, createdAt, updatedAt) VALUES ('ord-demo-001', 'ORD-2026-001', 'user-member', 'Budi Santoso (Member)', 'Honda Vario 125 eSP 2022', 'Mohon disiapkan untuk pengambilan Sabtu pagi di bengkel.', 'pending', '', '', 130000, '2026-12-08 13:50:57', '2026-12-08 13:50:57');
-INSERT INTO member_orders (id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total, createdAt, updatedAt) VALUES ('ord-demo-002', 'ORD-2026-002', 'user-member', 'Budi Santoso (Member)', 'Honda Beat FI 110 2021', 'Paket servis ringan busi iridium.', 'approved', 'Reffanza Ramadhani (Owner)', 'Disetujui, stok sudah disisihkan di rak A2.', 85000, '2026-12-08 13:50:57', '2026-12-08 13:50:57');
+INSERT INTO member_orders (id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total, createdAt, updatedAt, deliveryMethod, shippingAddress, shippingFee, paymentMethod, paymentStatus, paymentProof, paymentAmount, paidAt) VALUES ('ord-demo-001', 'ORD-2026-001', 'user-member', 'Budi Santoso (Member)', 'Honda Vario 125 eSP 2022', 'Mohon disiapkan untuk pengambilan Sabtu pagi di bengkel.', 'pending', '', '', 130000, '2026-12-08 13:50:57', '2026-12-08 13:50:57', 'pickup', '', 0, 'transfer_bca', 'unpaid', '', 0, '');
+INSERT INTO member_orders (id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total, createdAt, updatedAt, deliveryMethod, shippingAddress, shippingFee, paymentMethod, paymentStatus, paymentProof, paymentAmount, paidAt) VALUES ('ord-demo-002', 'ORD-2026-002', 'user-member', 'Budi Santoso (Member)', 'Honda Beat FI 110 2021', 'Paket servis ringan busi iridium.', 'approved', 'Reffanza Ramadhani (Owner)', 'Disetujui, stok sudah disisihkan di rak A2.', 85000, '2026-12-08 13:50:57', '2026-12-08 13:50:57', 'pickup', '', 0, 'transfer_bca', 'paid', '', 85000, '');
 
 -- Struktur Tabel: `member_order_items`
 DROP TABLE IF EXISTS member_order_items;

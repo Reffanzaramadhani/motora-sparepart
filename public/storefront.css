@@ -534,7 +534,7 @@ main:focus { outline: none; }
 
 /* Struk Belanja / Invoice */
 .sf-invoice-dialog { width: min(640px, calc(100vw - 24px)); }
-.sf-invoice-wrap { padding: 24px; display: grid; gap: 16px; }
+.sf-invoice-wrap { padding: 66px 24px 24px; display: grid; gap: 16px; }
 .sf-invoice-sheet {
   padding: 20px;
   background: var(--sf-white);
