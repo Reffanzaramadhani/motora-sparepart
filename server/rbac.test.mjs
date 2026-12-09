@@ -176,7 +176,7 @@ test('3-Role authentication, dynamic RBAC matrix, and 6 CRUD modules work end-to
     }), { DB: db });
     assert.equal(stafCreateSupAfterRevoke.status, 403);
 
-    // Admin buat pesanan manual (walk-in) + edit item & detail + hapus
+    // Admin buat pesanan manual (walk-in) + edit item & detail + verifikasi pembayaran + hapus
     const adminOrderCreate = await handleApi(apiReq('/api/orders', {
       method: 'POST',
       token: admin.token,
@@ -184,12 +184,58 @@ test('3-Role authentication, dynamic RBAC matrix, and 6 CRUD modules work end-to
         customerName: 'Andi Bengkel',
         motorInfo: 'Yamaha NMAX 155 2023',
         notes: 'Ambil jam 16:00',
-        status: 'approved',
+        deliveryMethod: 'courier',
+        shippingAddress: 'Jl. Merdeka No. 12',
+        paymentMethod: 'qris',
+        status: 'pending',
         items: [{ partId: 'mp-001', quantity: 1 }]
       }
     }), { DB: db });
     assert.equal(adminOrderCreate.status, 201);
-    const adminOrderId = (await adminOrderCreate.json()).id;
+    const createdOrderJson = await adminOrderCreate.json();
+    const adminOrderId = createdOrderJson.id;
+    assert.equal(createdOrderJson.paymentStatus, 'unpaid');
+
+    // Member checkout keranjang lalu konfirmasi pembayaran
+    const memberCartOrder = await handleApi(apiReq('/api/orders', {
+      method: 'POST',
+      token: member.token,
+      body: {
+        motorInfo: 'Honda Beat 2022',
+        deliveryMethod: 'courier',
+        shippingAddress: 'Jl. Melati No. 8',
+        paymentMethod: 'transfer_bca',
+        items: [{ partId: 'mp-001', quantity: 2 }]
+      }
+    }), { DB: db });
+    assert.equal(memberCartOrder.status, 201);
+    const memberOrderJson = await memberCartOrder.json();
+    const memberPayRes = await handleApi(apiReq('/api/orders/' + memberOrderJson.id, {
+      method: 'PATCH',
+      token: member.token,
+      body: {
+        action: 'pay',
+        paymentMethod: 'qris',
+        paymentProof: 'QRIS Ref 991827'
+      }
+    }), { DB: db });
+    assert.equal(memberPayRes.status, 200);
+    assert.equal((await memberPayRes.json()).paymentStatus, 'waiting_verification');
+
+    // Admin verifikasi pembayaran lunas
+    const adminVerifyPay = await handleApi(apiReq('/api/orders/' + memberOrderJson.id, {
+      method: 'PATCH',
+      token: admin.token,
+      body: {
+        paymentStatus: 'paid',
+        reviewNote: 'Pembayaran QRIS valid'
+      }
+    }), { DB: db });
+    assert.equal(adminVerifyPay.status, 200);
+    const verifyPayJson = await adminVerifyPay.json();
+    assert.equal(verifyPayJson.paymentStatus, 'paid');
+    assert.equal(verifyPayJson.status, 'approved');
+    assert.equal((await handleApi(apiReq('/api/orders/' + memberOrderJson.id, { method: 'DELETE', token: admin.token }), { DB: db })).status, 200);
 
     const adminOrderUpdate = await handleApi(apiReq('/api/orders/' + adminOrderId, {
       method: 'PATCH',

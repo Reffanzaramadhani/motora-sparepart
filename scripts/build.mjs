@@ -5,6 +5,7 @@ import { publicFiles } from './files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
+const distPages = join(root, 'dist-pages');
 const publicRoot = join(root, 'public');
 const files = await publicFiles(publicRoot);
 if (!files.some(([path]) => path === '/index.html')) throw new Error('public/index.html belum tersedia.');
@@ -42,4 +43,29 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-console.log('Build selesai dengan ' + files.length + ' file publik.');
+
+// Paket Cloudflare Pages (aset statis di CDN Pages + _worker.js untuk /api/* dan routing storefront/admin)
+const pagesWorker = [
+  api.replace('export async function handleApi', 'async function handleApi'),
+  dispatch.replace('export async function dispatch', 'async function dispatch'),
+  `export default {
+    fetch(request, env) {
+      const origin = new URL(request.url).origin;
+      const pagesAsset = async (assetPath) => {
+        if (!env.ASSETS) return null;
+        const target = await env.ASSETS.fetch(new Request(origin + assetPath, { method: 'GET' }));
+        if (target.status === 404) return null;
+        return {
+          type: target.headers.get('Content-Type') || 'application/octet-stream',
+          body: target.body
+        };
+      };
+      return dispatch(request, env, handleApi, pagesAsset);
+    }
+  };`
+].join('\n');
+await rm(distPages, { recursive: true, force: true });
+await cp(publicRoot, distPages, { recursive: true });
+await writeFile(join(distPages, '_worker.js'), pagesWorker);
+
+console.log('Build selesai dengan ' + files.length + ' file publik (Worker + Cloudflare Pages).');

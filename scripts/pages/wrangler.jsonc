@@ -1,0 +1,13 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "motora-sparepart",
+  "pages_build_output_dir": "../../dist-pages",
+  "compatibility_date": "2026-11-26",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "motora-db",
+      "database_id": "986f5094-9a34-4ce2-9c15-e9b3fa016fa3"
+    }
+  ]
+}

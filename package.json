@@ -12,6 +12,7 @@
     "d1:create": "npx wrangler@latest d1 create motora-db --update-config",
     "d1:migrate:local": "npx wrangler@latest d1 migrations apply motora-db --local",
     "d1:migrate:remote": "npx wrangler@latest d1 migrations apply motora-db --remote",
-    "deploy": "npm run build && npx wrangler@latest deploy"
+    "deploy": "npm run build && npx wrangler@latest deploy",
+    "deploy:pages": "npm run build && npx wrangler@latest pages deploy --cwd scripts/pages --branch master"
   }
 }

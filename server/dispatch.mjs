@@ -4,8 +4,11 @@ export async function dispatch(request, env, handleApi, readAsset) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('', { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
-  // Halaman utama = storefront pelanggan; dashboard admin tetap di /index.html (alias /admin).
-  const assetPath = path === '/' ? '/storefront.html' : path === '/admin' ? '/index.html' : path;
+  // Halaman utama = storefront e-commerce; /pembayaran ke checkout & invoice; dashboard admin di /index.html (/admin).
+  const assetPath = path === '/' ? '/storefront.html'
+    : path === '/admin' ? '/index.html'
+    : path === '/pembayaran' ? '/pembayaran.html'
+    : path;
   const asset = await readAsset(assetPath);
   if (!asset) return new Response('Halaman tidak ditemukan.', { status: 404 });
   const isImmutableMedia = assetPath.startsWith('/fonts/') || assetPath.startsWith('/media/');

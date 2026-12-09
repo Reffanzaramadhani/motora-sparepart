@@ -4,4 +4,4 @@ Disallow: /api/
 Disallow: /admin
 Disallow: /index.html
 
-Sitemap: https://motora.reffanzaramadhani344.workers.dev/sitemap.xml
+Sitemap: https://motora-sparepart.pages.dev/sitemap.xml

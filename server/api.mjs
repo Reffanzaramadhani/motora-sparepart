@@ -846,7 +846,19 @@ async function deleteWishlist(db, id, actor) {
   return { ok: true };
 }
 
-/* ---------- CRUD 6B: Pesanan Member & Persetujuan Manajer/Admin ---------- */
+/* ---------- CRUD 6B: Pesanan Member, Pembayaran & Persetujuan Manajer/Admin ---------- */
+const PAYMENT_METHODS = ['transfer_bca', 'qris', 'ewallet_dana', 'cod_bengkel'];
+const PAYMENT_STATUSES = ['unpaid', 'waiting_verification', 'paid', 'failed', 'refunded'];
+const DELIVERY_METHODS = ['pickup', 'courier'];
+const COURIER_FEE = 15000;
+
+function calcShippingFee(deliveryMethod) {
+  return deliveryMethod === 'courier' ? COURIER_FEE : 0;
+}
+function nowWibString() {
+  return new Date(Date.now() + 7 * 3600000).toISOString().replace('T', ' ').slice(0, 19);
+}
+
 async function listOrders(db, actor) {
   const isStaff = actor.user.roleCode !== 'member';
   const ordersStmt = isStaff
@@ -866,11 +878,34 @@ async function listOrders(db, actor) {
 }
 async function createOrder(db, body, actor) {
   const isStaff = actor.user.roleCode !== 'member';
-  const customerName = isStaff && Object.hasOwn(body, 'customerName') && String(body.customerName ?? '').trim()
+  const customerName = Object.hasOwn(body, 'customerName') && String(body.customerName ?? '').trim()
     ? stringField(body.customerName, 'Nama pelanggan', 100, true)
     : actor.user.fullName;
   const motorInfo = stringField(body.motorInfo ?? '', 'Tipe & tahun motor', 160, true);
   const notes = stringField(body.notes ?? '', 'Catatan pesanan', 300);
+
+  const deliveryMethod = Object.hasOwn(body, 'deliveryMethod')
+    ? stringField(body.deliveryMethod, 'Metode pengambilan', 30, true)
+    : 'pickup';
+  if (!DELIVERY_METHODS.includes(deliveryMethod)) {
+    throw new InputError('Pilih metode Ambil di Bengkel atau Kurir Lokal.');
+  }
+  const shippingAddress = Object.hasOwn(body, 'shippingAddress')
+    ? stringField(body.shippingAddress ?? '', 'Alamat pengiriman', 240, deliveryMethod === 'courier')
+    : (deliveryMethod === 'courier' ? (() => { throw new InputError('Masukkan alamat lengkap pengiriman.'); })() : '');
+  const shippingFee = calcShippingFee(deliveryMethod);
+
+  const paymentMethod = Object.hasOwn(body, 'paymentMethod')
+    ? stringField(body.paymentMethod, 'Metode pembayaran', 30, true)
+    : 'transfer_bca';
+  if (!PAYMENT_METHODS.includes(paymentMethod)) {
+    throw new InputError('Metode pembayaran tidak valid.');
+  }
+  const paymentProof = Object.hasOwn(body, 'paymentProof')
+    ? stringField(body.paymentProof ?? '', 'Bukti atau referensi pembayaran', 200)
+    : '';
+  const payNow = Boolean(body.payNow) || Boolean(paymentProof);
+
   const initialStatus = isStaff && Object.hasOwn(body, 'status')
     ? stringField(body.status, 'Status pesanan', 30, true)
     : 'pending';
@@ -881,6 +916,7 @@ async function createOrder(db, body, actor) {
     ? stringField(body.reviewNote ?? '', 'Catatan persetujuan', 300)
     : '';
   const reviewedBy = initialStatus === 'approved' ? actor.user.fullName : '';
+
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) {
     throw new InputError('Pilih 1 sampai 20 item sparepart.');
   }
@@ -891,7 +927,7 @@ async function createOrder(db, body, actor) {
   if (new Set(normalizedItems.map(i => i.partId)).size !== normalizedItems.length) {
     throw new InputError('Gabungkan item sparepart yang sama.');
   }
-  let total = 0;
+  let subtotal = 0;
   const resolved = [];
   for (const line of normalizedItems) {
     const part = await db.prepare('SELECT id, code, name, price, stock, active FROM parts WHERE id = ?').bind(line.partId).first();
@@ -899,16 +935,41 @@ async function createOrder(db, body, actor) {
     if (line.quantity > part.stock) {
       throw new InputError(`Stok ${part.name} tidak mencukupi (tersedia ${part.stock} unit).`, 409);
     }
-    total += part.price * line.quantity;
+    subtotal += part.price * line.quantity;
     resolved.push({ ...part, quantity: line.quantity });
   }
+  const total = subtotal + shippingFee;
+
+  let paymentStatus = 'unpaid';
+  let paymentAmount = 0;
+  let paidAt = '';
+  if (isStaff && Object.hasOwn(body, 'paymentStatus') && PAYMENT_STATUSES.includes(body.paymentStatus)) {
+    paymentStatus = body.paymentStatus;
+    if (paymentStatus === 'paid' || paymentStatus === 'waiting_verification') {
+      paymentAmount = total;
+      paidAt = nowWibString();
+    }
+  } else if (payNow) {
+    if (paymentMethod !== 'cod_bengkel' && !paymentProof) {
+      throw new InputError('Masukkan nama pengirim atau nomor referensi pembayaran.');
+    }
+    paymentStatus = 'waiting_verification';
+    paymentAmount = total;
+    paidAt = nowWibString();
+  }
+
   const id = 'ord-' + crypto.randomUUID();
   const orderCode = 'ORD-' + new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + randomHex(2).toUpperCase();
   const statements = [
     db.prepare(
-      `INSERT INTO member_orders(id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote, total)
-       VALUES(?,?,?,?,?,?,?,?,?,?)`
-    ).bind(id, orderCode, actor.user.id, customerName, motorInfo, notes, initialStatus, reviewedBy, reviewNote, total)
+      `INSERT INTO member_orders(
+         id, orderCode, userId, customerName, motorInfo, notes, status, reviewedBy, reviewNote,
+         deliveryMethod, shippingAddress, shippingFee, paymentMethod, paymentStatus, paymentProof, paymentAmount, paidAt, total
+       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(
+      id, orderCode, actor.user.id, customerName, motorInfo, notes, initialStatus, reviewedBy, reviewNote,
+      deliveryMethod, shippingAddress, shippingFee, paymentMethod, paymentStatus, paymentProof, paymentAmount, paidAt, total
+    )
   ];
   for (const item of resolved) {
     statements.push(
@@ -918,7 +979,7 @@ async function createOrder(db, body, actor) {
     );
   }
   await db.batch(statements);
-  return { ok: true, id, orderCode };
+  return { ok: true, id, orderCode, total, paymentStatus };
 }
 async function updateOrder(db, id, body, actor) {
   const order = await db.prepare('SELECT * FROM member_orders WHERE id = ?').bind(id).first();
@@ -927,6 +988,31 @@ async function updateOrder(db, id, body, actor) {
   const isMember = actor.user.roleCode === 'member';
   if (isMember) {
     if (order.userId !== actor.user.id) throw new InputError('Anda hanya dapat mengubah pesanan milik sendiri.', 403);
+    if (body.action === 'pay') {
+      if (!['pending', 'approved'].includes(order.status)) {
+        throw new InputError('Pesanan yang dibatalkan, ditolak, atau sudah selesai tidak dapat dibayar.', 409);
+      }
+      if (order.paymentStatus === 'paid') {
+        throw new InputError('Pembayaran pesanan ini sudah terverifikasi lunas.', 409);
+      }
+      const paymentMethod = Object.hasOwn(body, 'paymentMethod')
+        ? stringField(body.paymentMethod, 'Metode pembayaran', 30, true)
+        : (order.paymentMethod || 'transfer_bca');
+      if (!PAYMENT_METHODS.includes(paymentMethod)) throw new InputError('Metode pembayaran tidak valid.');
+      const paymentProof = stringField(
+        body.paymentProof ?? '',
+        'Bukti atau nomor referensi pembayaran',
+        200,
+        paymentMethod !== 'cod_bengkel'
+      ) || 'Konfirmasi bayar di kasir bengkel';
+      const paidAt = nowWibString();
+      await db.prepare(
+        `UPDATE member_orders
+         SET paymentMethod = ?, paymentStatus = 'waiting_verification', paymentProof = ?, paymentAmount = ?, paidAt = ?, updatedAt = CURRENT_TIMESTAMP
+         WHERE id = ?`
+      ).bind(paymentMethod, paymentProof, order.total, paidAt, id).run();
+      return { ok: true, id, paymentStatus: 'waiting_verification', paymentMethod, paidAt };
+    }
     if (order.status !== 'pending') throw new InputError('Pesanan yang sudah diproses tidak dapat diubah.', 409);
     if (body.status === 'cancelled') {
       await db.prepare(
@@ -936,32 +1022,61 @@ async function updateOrder(db, id, body, actor) {
     }
     const motorInfo = Object.hasOwn(body, 'motorInfo') ? stringField(body.motorInfo, 'Tipe & tahun motor', 160, true) : order.motorInfo;
     const notes = Object.hasOwn(body, 'notes') ? stringField(body.notes ?? '', 'Catatan pesanan', 300) : order.notes;
+    const deliveryMethod = Object.hasOwn(body, 'deliveryMethod') ? stringField(body.deliveryMethod, 'Metode pengambilan', 30, true) : (order.deliveryMethod || 'pickup');
+    if (!DELIVERY_METHODS.includes(deliveryMethod)) throw new InputError('Metode pengambilan tidak valid.');
+    const shippingAddress = Object.hasOwn(body, 'shippingAddress')
+      ? stringField(body.shippingAddress ?? '', 'Alamat pengiriman', 240, deliveryMethod === 'courier')
+      : (order.shippingAddress || '');
+    const shippingFee = calcShippingFee(deliveryMethod);
     const statements = [];
     let total = order.total;
     if (Object.hasOwn(body, 'quantity')) {
-      const firstItem = await db.prepare('SELECT * FROM member_order_items WHERE orderId = ? LIMIT 1').bind(id).first();
+      const itemsRes = await db.prepare('SELECT * FROM member_order_items WHERE orderId = ? ORDER BY rowid ASC').bind(id).all();
+      const allItems = itemsRes?.results || [];
+      const firstItem = allItems[0];
       if (firstItem) {
         const qty = integer(body.quantity, 'Jumlah unit', 1, 1000);
         const part = await db.prepare('SELECT stock, price FROM parts WHERE id = ?').bind(firstItem.partId).first();
         if (part && qty > part.stock) throw new InputError(`Stok tidak mencukupi (tersedia ${part.stock} unit).`, 409);
         const unitPrice = part ? part.price : firstItem.unitPrice;
-        total = unitPrice * qty;
+        const restTotal = allItems.slice(1).reduce((s, it) => s + Number(it.unitPrice) * Number(it.quantity), 0);
+        total = unitPrice * qty + restTotal + shippingFee;
         statements.push(db.prepare('UPDATE member_order_items SET quantity = ?, unitPrice = ? WHERE id = ?').bind(qty, unitPrice, firstItem.id));
       }
+    } else if (Object.hasOwn(body, 'deliveryMethod')) {
+      const prevFee = Number(order.shippingFee || 0);
+      total = Math.max(0, Number(order.total || 0) - prevFee) + shippingFee;
     }
-    statements.push(db.prepare('UPDATE member_orders SET motorInfo = ?, notes = ?, total = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?').bind(motorInfo, notes, total, id));
+    statements.push(
+      db.prepare('UPDATE member_orders SET motorInfo = ?, notes = ?, deliveryMethod = ?, shippingAddress = ?, shippingFee = ?, total = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?')
+        .bind(motorInfo, notes, deliveryMethod, shippingAddress, shippingFee, total, id)
+    );
     await db.batch(statements);
     return { ok: true, id };
   }
 
   // Pengaturan & persetujuan penuh oleh Manajer/Owner atau Admin
   const allowedStatuses = ['pending', 'approved', 'rejected', 'completed', 'cancelled'];
-  const nextStatus = Object.hasOwn(body, 'status') ? stringField(body.status, 'Status pesanan', 30, true) : order.status;
+  let nextStatus = Object.hasOwn(body, 'status') ? stringField(body.status, 'Status pesanan', 30, true) : order.status;
   if (!allowedStatuses.includes(nextStatus)) throw new InputError('Status pesanan tidak valid.');
   const customerName = Object.hasOwn(body, 'customerName') ? stringField(body.customerName, 'Nama pelanggan', 100, true) : order.customerName;
   const motorInfo = Object.hasOwn(body, 'motorInfo') ? stringField(body.motorInfo, 'Tipe & tahun motor', 160, true) : order.motorInfo;
   const notes = Object.hasOwn(body, 'notes') ? stringField(body.notes ?? '', 'Catatan pesanan', 300) : order.notes;
   const reviewNote = Object.hasOwn(body, 'reviewNote') ? stringField(body.reviewNote ?? '', 'Catatan persetujuan', 300) : order.reviewNote;
+  const deliveryMethod = Object.hasOwn(body, 'deliveryMethod') ? stringField(body.deliveryMethod, 'Metode pengambilan', 30, true) : (order.deliveryMethod || 'pickup');
+  if (!DELIVERY_METHODS.includes(deliveryMethod)) throw new InputError('Metode pengambilan tidak valid.');
+  const shippingAddress = Object.hasOwn(body, 'shippingAddress') ? stringField(body.shippingAddress ?? '', 'Alamat pengiriman', 240) : (order.shippingAddress || '');
+  const shippingFee = Object.hasOwn(body, 'deliveryMethod') ? calcShippingFee(deliveryMethod) : Number(order.shippingFee || 0);
+
+  const paymentMethod = Object.hasOwn(body, 'paymentMethod') ? stringField(body.paymentMethod, 'Metode pembayaran', 30, true) : (order.paymentMethod || 'transfer_bca');
+  if (!PAYMENT_METHODS.includes(paymentMethod)) throw new InputError('Metode pembayaran tidak valid.');
+  const paymentStatus = Object.hasOwn(body, 'paymentStatus') ? stringField(body.paymentStatus, 'Status pembayaran', 30, true) : (order.paymentStatus || 'unpaid');
+  if (!PAYMENT_STATUSES.includes(paymentStatus)) throw new InputError('Status pembayaran tidak valid.');
+  const paymentProof = Object.hasOwn(body, 'paymentProof') ? stringField(body.paymentProof ?? '', 'Referensi pembayaran', 200) : (order.paymentProof || '');
+
+  if (paymentStatus === 'paid' && !Object.hasOwn(body, 'status') && order.status === 'pending') {
+    nextStatus = 'approved';
+  }
 
   const statements = [];
   let total = order.total;
@@ -981,7 +1096,7 @@ async function updateOrder(db, id, body, actor) {
     if (new Set(normalizedItems.map(i => i.partId)).size !== normalizedItems.length) {
       throw new InputError('Gabungkan item sparepart yang sama.');
     }
-    total = 0;
+    let subtotal = 0;
     effectiveItems = [];
     for (const line of normalizedItems) {
       const part = await db.prepare('SELECT id, code, name, price, stock, active FROM parts WHERE id = ?').bind(line.partId).first();
@@ -989,9 +1104,10 @@ async function updateOrder(db, id, body, actor) {
       if (line.quantity > part.stock) {
         throw new InputError(`Stok ${part.name} tidak mencukupi (tersedia ${part.stock} unit).`, 409);
       }
-      total += part.price * line.quantity;
+      subtotal += part.price * line.quantity;
       effectiveItems.push({ partId: part.id, code: part.code, name: part.name, quantity: line.quantity, unitPrice: part.price });
     }
+    total = subtotal + shippingFee;
     statements.push(db.prepare('DELETE FROM member_order_items WHERE orderId = ?').bind(id));
     for (const item of effectiveItems) {
       statements.push(
@@ -1000,12 +1116,30 @@ async function updateOrder(db, id, body, actor) {
         ).bind('ori-' + crypto.randomUUID(), id, item.partId, item.code, item.name, item.quantity, item.unitPrice)
       );
     }
+  } else if (Object.hasOwn(body, 'deliveryMethod')) {
+    const prevFee = Number(order.shippingFee || 0);
+    total = Math.max(0, Number(order.total || 0) - prevFee) + shippingFee;
   }
+
+  const paymentAmount = (paymentStatus === 'paid' || paymentStatus === 'waiting_verification')
+    ? total
+    : (paymentStatus === 'unpaid' ? 0 : Number(order.paymentAmount || 0));
+  const paidAt = paymentStatus === 'paid'
+    ? (order.paidAt || nowWibString())
+    : (paymentStatus === 'unpaid' ? '' : (order.paidAt || ''));
 
   statements.push(
     db.prepare(
-      'UPDATE member_orders SET customerName = ?, motorInfo = ?, notes = ?, total = ?, status = ?, reviewedBy = ?, reviewNote = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?'
-    ).bind(customerName, motorInfo, notes, total, nextStatus, actor.user.fullName, reviewNote, id)
+      `UPDATE member_orders
+       SET customerName = ?, motorInfo = ?, notes = ?, deliveryMethod = ?, shippingAddress = ?, shippingFee = ?,
+           paymentMethod = ?, paymentStatus = ?, paymentProof = ?, paymentAmount = ?, paidAt = ?,
+           total = ?, status = ?, reviewedBy = ?, reviewNote = ?, updatedAt = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    ).bind(
+      customerName, motorInfo, notes, deliveryMethod, shippingAddress, shippingFee,
+      paymentMethod, paymentStatus, paymentProof, paymentAmount, paidAt,
+      total, nextStatus, actor.user.fullName, reviewNote, id
+    )
   );
 
   // Jika pesanan diselesaikan ('completed') dari status selain 'completed', catat sebagai transaksi penjualan dan kurangi stok.
@@ -1032,7 +1166,7 @@ async function updateOrder(db, id, body, actor) {
     }
   }
   await db.batch(statements);
-  return { ok: true, id, status: nextStatus, total };
+  return { ok: true, id, status: nextStatus, paymentStatus, total };
 }
 async function deleteOrder(db, id, actor) {
   const order = await db.prepare('SELECT * FROM member_orders WHERE id = ?').bind(id).first();

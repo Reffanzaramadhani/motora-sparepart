@@ -2,10 +2,19 @@
 
 Aplikasi web katalog teknis dan manajemen inventaris suku cadang motor berbahasa Indonesia dengan autentikasi multi-role dan pengelolaan **Role-Based Access Control (RBAC)** dinamis.
 
-## URL Aplikasi (Produksi)
+## URL Aplikasi (Produksi — Cloudflare Pages)
 
-- **Storefront & Portal Pelanggan:** https://motora.reffanzaramadhani344.workers.dev/
-- **Dashboard Admin & RBAC:** https://motora.reffanzaramadhani344.workers.dev/admin
+- **Storefront E-Commerce:** https://motora-sparepart.pages.dev/
+- **Menu Pembayaran, Keranjang & Struk Belanja:** https://motora-sparepart.pages.dev/pembayaran
+- **Dashboard Admin, Pesanan & RBAC:** https://motora-sparepart.pages.dev/admin
+- **Kontak WhatsApp Bengkel:** `085780165134` (https://wa.me/6285780165134)
+
+## Informasi Metode Pembayaran Toko
+
+- **QRIS:** Merchant `PANJEP STORE, DIGITAL & K` (`NMID: ID1026553416755`, tampil di `/pembayaran`)
+- **Transfer Bank:** No. Rekening `000451015123` a.n. **Reffanza Ramadhani**
+- **GoPay / ShopeePay:** `085780165134` a.n. **Reffanza Ramadhani**
+- **Bayar di Bengkel / COD:** Pembayaran langsung saat ambil barang di bengkel atau terima kurir.
 
 ## Akun Demo Pengujian (3 Role)
 

@@ -544,6 +544,23 @@
     rejected: 'Ditolak',
     cancelled: 'Dibatalkan'
   };
+  const paymentStatusLabel = {
+    unpaid: 'Belum Bayar',
+    waiting_verification: 'Verifikasi Bayar',
+    paid: 'Lunas',
+    failed: 'Bayar Ditolak',
+    refunded: 'Refund'
+  };
+  const paymentMethodLabel = {
+    transfer_bca: 'Transfer Rek. 000451015123',
+    qris: 'QRIS Panjep Store',
+    ewallet_dana: 'GoPay / ShopeePay 085780165134',
+    cod_bengkel: 'Bayar di Bengkel / COD'
+  };
+  const deliveryMethodLabel = {
+    pickup: 'Ambil di Bengkel',
+    courier: 'Kurir Lokal'
+  };
   let orderFilter = { query: '', status: '' };
 
   async function renderOrders(container) {
@@ -559,13 +576,17 @@
 
       function drawOrders() {
         const pendingCount = orders.filter(o => o.status === 'pending').length;
-        const approvedCount = orders.filter(o => o.status === 'approved').length;
-        const completedCount = orders.filter(o => o.status === 'completed').length;
+        const waitPayCount = orders.filter(o => o.paymentStatus === 'waiting_verification').length;
+        const paidCount = orders.filter(o => o.paymentStatus === 'paid').length;
         const totalVal = orders.filter(o => o.status !== 'rejected' && o.status !== 'cancelled').reduce((s, o) => s + Number(o.total || 0), 0);
 
         const q = orderFilter.query.trim().toLowerCase();
         const filtered = orders.filter(o => {
-          if (orderFilter.status && o.status !== orderFilter.status) return false;
+          if (orderFilter.status === 'pay_waiting') {
+            if (o.paymentStatus !== 'waiting_verification') return false;
+          } else if (orderFilter.status && o.status !== orderFilter.status) {
+            return false;
+          }
           if (!q) return true;
           const hay = [
             o.orderCode,
@@ -573,16 +594,24 @@
             o.motorInfo,
             o.notes,
             o.reviewedBy,
+            o.paymentProof,
+            o.shippingAddress,
             ...(o.items || []).map(i => i.code + ' ' + i.name)
           ].join(' ').toLowerCase();
           return hay.includes(q);
         });
 
         const rows = filtered.map(ord => {
+          const pStatus = ord.paymentStatus || 'unpaid';
+          const pMethod = paymentMethodLabel[ord.paymentMethod || 'transfer_bca'] || ord.paymentMethod;
+          const dLabel = deliveryMethodLabel[ord.deliveryMethod || 'pickup'] || 'Ambil di Bengkel';
           const itemLines = (ord.items || []).map(i =>
             '<div><code>' + escape(i.code) + '</code> ' + escape(i.name) + ' <strong>(' + number(i.quantity) + 'x)</strong></div>'
           ).join('');
           const quickButtons = [];
+          if (can('orders', 'update') && pStatus === 'waiting_verification') {
+            quickButtons.push('<button type="button" class="op-mini-btn op-mini-ok" data-verify-pay="' + escape(ord.id) + '">Verifikasi Lunas</button>');
+          }
           if (can('orders', 'update') && ord.status === 'pending') {
             quickButtons.push('<button type="button" class="op-mini-btn op-mini-primary" data-quick-status="approved" data-ord-id="' + escape(ord.id) + '">Setujui</button>');
           }
@@ -598,9 +627,12 @@
           return [
             '<code>' + escape(ord.orderCode) + '</code>' +
               (ord.createdAt ? '<div class="op-cell-sub">' + escape(String(ord.createdAt).slice(0, 10)) + '</div>' : ''),
-            '<div class="op-cell-wrap"><strong>' + escape(ord.customerName) + '</strong><div class="op-cell-sub">' + escape(ord.motorInfo || '-') + '</div></div>',
+            '<div class="op-cell-wrap"><strong>' + escape(ord.customerName) + '</strong><div class="op-cell-sub">' + escape(ord.motorInfo || '-') + ' · ' + escape(dLabel) + '</div></div>',
             '<div class="op-cell-wrap">' + (itemLines || '-') + '</div>',
-            '<strong>' + escape(rupiah(ord.total)) + '</strong>',
+            '<strong>' + escape(rupiah(ord.total)) + '</strong>' +
+              (Number(ord.shippingFee || 0) > 0 ? '<div class="op-cell-sub">Ongkir ' + escape(rupiah(ord.shippingFee)) + '</div>' : ''),
+            '<div class="op-cell-wrap"><span class="op-status-pill ' + escape(pStatus) + '">' + escape(paymentStatusLabel[pStatus] || pStatus) + '</span>' +
+              '<div class="op-cell-sub">' + escape(pMethod) + (ord.paymentProof ? ' · ' + escape(ord.paymentProof) : '') + '</div></div>',
             '<div><span class="op-status-pill ' + escape(ord.status) + '">' + escape(orderStatusLabel[ord.status] || ord.status) + '</span>' +
               (ord.reviewedBy ? '<div class="op-cell-sub">Oleh: ' + escape(ord.reviewedBy) + '</div>' : '') + '</div>',
             '<div class="op-row-actions">' + (quickButtons.join('') || '-') + '</div>'
@@ -613,20 +645,20 @@
           '</div>' +
           '<div class="op-metrics op-metrics-4" style="margin-bottom:20px">' +
           '<div><span>Menunggu</span><strong>' + number(pendingCount) + '</strong></div>' +
-          '<div><span>Disetujui</span><strong>' + number(approvedCount) + '</strong></div>' +
-          '<div><span>Selesai</span><strong>' + number(completedCount) + '</strong></div>' +
+          '<div><span>Verifikasi Bayar</span><strong>' + number(waitPayCount) + '</strong></div>' +
+          '<div><span>Lunas</span><strong>' + number(paidCount) + '</strong></div>' +
           '<div><span>Nilai Pesanan Aktif</span><strong>' + escape(rupiah(totalVal)) + '</strong></div>' +
           '</div>' +
           '<div class="op-filters">' +
-          field('Cari Pesanan', input('orderSearch', orderFilter.query, 'id="order-search" placeholder="Kode ORD, nama pelanggan, motor, atau part..."')) +
+          field('Cari Pesanan', input('orderSearch', orderFilter.query, 'id="order-search" placeholder="Kode ORD, nama pelanggan, bukti bayar, atau part..."')) +
           field('Filter Status', '<select id="order-status-filter">' +
-            [['', 'Semua Status'], ['pending', 'Menunggu Persetujuan'], ['approved', 'Disetujui'], ['completed', 'Selesai (Stok Keluar)'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan']]
+            [['', 'Semua Status'], ['pay_waiting', 'Menunggu Verifikasi Bayar'], ['pending', 'Menunggu Persetujuan'], ['approved', 'Disetujui'], ['completed', 'Selesai (Stok Keluar)'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan']]
               .map(([v, l]) => option(v, l, orderFilter.status)).join('') +
             '</select>') +
           ((orderFilter.query || orderFilter.status) ? '<button type="button" class="op-button" id="order-filter-reset">Reset</button>' : '') +
           '<span class="op-filter-count">' + number(filtered.length) + ' dari ' + number(orders.length) + ' pesanan</span>' +
           '</div>' +
-          table(['Kode', 'Pelanggan & Motor', 'Daftar Sparepart', 'Total', 'Status', 'Aksi'], rows, 'Tidak ada pesanan yang cocok dengan filter.') +
+          table(['Kode', 'Pelanggan & Kirim', 'Daftar Sparepart', 'Total', 'Pembayaran', 'Status', 'Aksi'], rows, 'Tidak ada pesanan yang cocok dengan filter.') +
           '</section>';
 
         const searchEl = container.querySelector('#order-search');
@@ -650,6 +682,29 @@
         container.querySelector('[data-new-ord]')?.addEventListener('click', () => openOrderForm(null, () => renderOrders(container)));
         container.querySelectorAll('[data-edit-ord]').forEach(btn => {
           btn.onclick = () => openOrderForm(orders.find(o => o.id === btn.dataset.editOrd), () => renderOrders(container));
+        });
+        container.querySelectorAll('[data-verify-pay]').forEach(btn => {
+          btn.onclick = async () => {
+            const ord = orders.find(o => o.id === btn.dataset.verifyPay);
+            if (!ord) return;
+            btn.disabled = true;
+            try {
+              const r = await api('/api/orders/' + encodeURIComponent(ord.id), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  paymentStatus: 'paid',
+                  reviewNote: ord.reviewNote || 'Pembayaran terverifikasi lunas.'
+                })
+              });
+              if (!r.ok) throw await failMessage(r);
+              app().toast('Pembayaran ' + ord.orderCode + ' diverifikasi lunas.');
+              renderOrders(container);
+            } catch (err) {
+              app().toast(err.message);
+              btn.disabled = false;
+            }
+          };
         });
         container.querySelectorAll('[data-quick-status]').forEach(btn => {
           btn.onclick = async () => {
@@ -718,6 +773,13 @@
       '<div class="op-fields">' +
       field('Nama Pelanggan', input('customerName', order?.customerName ?? '', 'required maxlength="100" placeholder="Contoh: Andi Pratama"')) +
       field('Tipe & Tahun Motor', input('motorInfo', order?.motorInfo ?? '', 'required maxlength="160" placeholder="Contoh: Honda Vario 125 eSP 2022"')) +
+      field('Pengambilan / Pengiriman', '<select name="deliveryMethod">' +
+        [['pickup', 'Ambil di Bengkel (Rp0)'], ['courier', 'Kurir Lokal (Rp15.000)']].map(([v, l]) => option(v, l, order?.deliveryMethod || 'pickup')).join('') +
+        '</select>') +
+      field('Metode Pembayaran', '<select name="paymentMethod">' +
+        [['transfer_bca', 'Transfer Rek. 000451015123 (a.n. Reffanza Ramadhani)'], ['qris', 'QRIS Panjep Store'], ['ewallet_dana', 'GoPay / ShopeePay (085780165134)'], ['cod_bengkel', 'Bayar di Bengkel / COD']].map(([v, l]) => option(v, l, order?.paymentMethod || 'transfer_bca')).join('') +
+        '</select>') +
+      field('Alamat Pengiriman (Bila Kurir)', input('shippingAddress', order?.shippingAddress ?? '', 'maxlength="240" placeholder="Kosongkan bila ambil di bengkel"'), true) +
       field('Catatan Pelanggan', input('notes', order?.notes ?? '', 'maxlength="300" placeholder="Contoh: Ambil sore atau pasang di bengkel"'), true) +
       '</div>' +
       (isLockedItems
@@ -725,15 +787,20 @@
           table(['Kode', 'Sparepart', 'Jumlah', 'Subtotal'], (order.items || []).map(i => [escape(i.code), escape(i.name), number(i.quantity) + ' unit', escape(rupiah(i.unitPrice * i.quantity))]), 'Tidak ada item.') +
           '</div>'
         : '<div data-ord-lines></div><div class="op-addline"><button type="button" class="op-button" data-ord-add>+ Tambah Item Sparepart</button></div>') +
-      '<div class="op-total"><span>Total Pesanan</span><strong data-ord-total>' + escape(rupiah(order?.total || 0)) + '</strong></div>' +
+      '<div class="op-total"><span>Total Tagihan (termasuk ongkir)</span><strong data-ord-total>' + escape(rupiah(order?.total || 0)) + '</strong></div>' +
       '<div class="op-fields" style="margin-top:16px">' +
-      field('Status Pesanan', '<select name="status">' + statusOptions.map(([v, l]) => option(v, l, order?.status || 'pending')).join('') + '</select>', true) +
+      field('Status Pembayaran', '<select name="paymentStatus">' +
+        [['unpaid', 'Belum Dibayar'], ['waiting_verification', 'Menunggu Verifikasi'], ['paid', 'Lunas / Terverifikasi'], ['failed', 'Ditolak'], ['refunded', 'Refund']].map(([v, l]) => option(v, l, order?.paymentStatus || 'unpaid')).join('') +
+        '</select>') +
+      field('Status Pesanan', '<select name="status">' + statusOptions.map(([v, l]) => option(v, l, order?.status || 'pending')).join('') + '</select>') +
+      field('Bukti / Ref Pembayaran', input('paymentProof', order?.paymentProof ?? '', 'maxlength="200" placeholder="Nama pengirim atau nomor referensi transfer"'), true) +
       field('Catatan Peninjau / Admin', input('reviewNote', order?.reviewNote ?? '', 'maxlength="300" placeholder="Contoh: Barang sudah disiapkan di meja kasir"'), true) +
       '</div>';
 
     const el = dialog(isEdit ? 'Atur Pesanan ' + order.orderCode : 'Buat Pesanan Baru', formMarkup(body, isEdit ? 'Simpan Pengaturan' : 'Buat Pesanan'));
     const linesWrap = el.querySelector('[data-ord-lines]');
     const totalEl = el.querySelector('[data-ord-total]');
+    const delivSel = el.querySelector('[name=deliveryMethod]');
 
     function calcOrderTotal() {
       if (!linesWrap) return;
@@ -756,8 +823,10 @@
           infoEl.textContent = '';
         }
       });
-      totalEl.textContent = rupiah(sum);
+      const fee = delivSel?.value === 'courier' ? 15000 : 0;
+      totalEl.textContent = rupiah(sum + fee);
     }
+    delivSel?.addEventListener('change', calcOrderTotal);
 
     function addOrderLine(initialPartId = '', initialQty = 1) {
       if (!linesWrap) return;
@@ -793,6 +862,11 @@
       const payload = {
         customerName: String(values.get('customerName') || '').trim(),
         motorInfo: String(values.get('motorInfo') || '').trim(),
+        deliveryMethod: values.get('deliveryMethod'),
+        shippingAddress: String(values.get('shippingAddress') || '').trim(),
+        paymentMethod: values.get('paymentMethod'),
+        paymentStatus: values.get('paymentStatus'),
+        paymentProof: String(values.get('paymentProof') || '').trim(),
         notes: String(values.get('notes') || '').trim(),
         status: values.get('status'),
         reviewNote: String(values.get('reviewNote') || '').trim()
