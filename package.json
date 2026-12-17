@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "node scripts/local.mjs",
     "start": "node scripts/local.mjs",
+    "test": "node --test",
+    "migrate:local": "node scripts/migrate-local.mjs",
+    "seed:local": "node scripts/seed-local.mjs",
     "build": "node scripts/build.mjs",
     "cf:dev": "npx wrangler@latest dev",
     "d1:create": "npx wrangler@latest d1 create motora-db --update-config",
