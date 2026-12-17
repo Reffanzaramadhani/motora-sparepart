@@ -1,6 +1,7 @@
 -- ============================================================================
--- DUMP DATABASE: MOTORA SPAREPART (E-COMMERCE, INVENTARIS, 3 ROLE & RBAC)
+-- DUMP DATABASE UAS PEMROGRAMAN WEB 2: MOTORA SPAREPART
 -- Penulis       : Reffanza Ramadhani (07TPLK004 / 231011400189)
+-- Mata Kuliah   : Pemrograman Web 2
 -- Hosting Live  : https://motora-sparepart.pages.dev/
 -- Mesin DB      : Cloudflare D1 / SQLite 3
 -- ============================================================================

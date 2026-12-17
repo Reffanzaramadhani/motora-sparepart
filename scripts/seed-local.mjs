@@ -1,12 +1,12 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from './local-db.mjs';
 import { seedDemo } from '../server/seed.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const databasePath = join(root, '.data', 'motora.db');
-if (!existsSync(databasePath)) throw new Error('Database demo lokal tidak ditemukan: ' + databasePath);
+mkdirSync(dirname(databasePath), { recursive: true });
 const database = openLocalDb(databasePath, join(root, 'drizzle'), { migrate: true });
 
 try {
